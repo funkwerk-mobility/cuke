@@ -266,3 +266,112 @@ test('requires localized conjunctions and ignores variable Given chains', () => 
     { line: 5, rule: 'use-conjunction' },
   ]);
 });
+
+test('reports unnamed Examples blocks without table rows', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [lint]
+    lint:
+      rules:
+        examples-name: error
+        examples-table: error
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: Example
+      Scenario Outline: Example
+        Given a <value>
+        Examples:
+          | value |
+        Examples: Missing header
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(({ line, rule }) => ({ line, rule })), [
+    { line: 4, rule: 'examples-name' },
+    { line: 4, rule: 'examples-table' },
+    { line: 6, rule: 'examples-table' },
+  ]);
+});
+
+test('checks localized outlines in Rules with multiple Examples and unused columns', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [lint]
+    lint:
+      minimumExampleRows: 3
+      rules:
+        outline-examples: error
+        minimum-examples: warning
+        unused-example-variable: error
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    # language: de
+    Funktionalität: Beispiel
+      Regel: Bestehende Regel
+        Szenariogrundriss: Zug <name>
+          Angenommen ein Zug
+          Und die Daten
+            | name | <data> |
+          Beispiele: Erste
+            | name | data | unused |
+            | A    | foo  | x      |
+          Beispiele: Zweite
+            | name | data |
+            | B    | bar  |
+        Szenariogrundriss: Ohne Beispiele
+          Angenommen ein Zug
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(({ line, rule, severity }) => ({ line, rule, severity })), [
+    { line: 4, rule: 'minimum-examples', severity: 'warning' },
+    { line: 9, rule: 'unused-example-variable', severity: 'error' },
+    { line: 14, rule: 'outline-examples', severity: 'error' },
+    { line: 14, rule: 'minimum-examples', severity: 'warning' },
+  ]);
+});
+
+test('accepts valid multiple Examples and honors inherited minimum overrides', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'base.yml'), outdent`
+    checks: [lint]
+    lint:
+      minimumExampleRows: 5
+      rules:
+        outline-examples: error
+        examples-name: error
+        examples-table: error
+        minimum-examples: error
+        unused-example-variable: error
+  `);
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    extends: base.yml
+    lint:
+      minimumExampleRows: 2
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: Example
+      Scenario Outline: A <name>
+        Given a train
+        """
+        <description>
+        """
+        Examples: First
+          | name | description |
+          | A    | red         |
+        Examples: Second
+          | name | description |
+          | B    | blue        |
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 0);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics, []);
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    extends: base.yml
+    lint:
+      minimumExampleRows: 0
+  `);
+  const invalid = run(dir, '--config', 'cuke.yml', 'test.feature');
+  assert.strictEqual(invalid.status, 1);
+  assert.match(invalid.stderr, /minimumExampleRows must be a positive integer/);
+});

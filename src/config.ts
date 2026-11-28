@@ -52,7 +52,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
@@ -60,6 +60,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
             if (!['off', 'warning', 'error'].includes(String(severity))) throw new Error(`${file}: invalid severity for lint rule ${rule}`);
           }
         }
+        if (settings.minimumExampleRows !== undefined && (typeof settings.minimumExampleRows !== 'number' || !Number.isSafeInteger(settings.minimumExampleRows) || settings.minimumExampleRows < 1)) throw new Error(`${file}: lint.minimumExampleRows must be a positive integer`);
         if (settings.commentExceptions !== undefined) {
           if (!Array.isArray(settings.commentExceptions) || settings.commentExceptions.some(pattern => typeof pattern !== 'string')) throw new Error(`${file}: lint.commentExceptions must be a list of regular expressions`);
           try { for (const pattern of settings.commentExceptions) new RegExp(pattern, 'u'); } catch { throw new Error(`${file}: invalid lint.commentExceptions regular expression`); }
@@ -86,7 +87,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
       }
       const inherited: Configuration = config.extends === undefined ? { checks: ['spell'] } : load(resolve(dirname(file), config.extends as string));
       return {
-        lint: { rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions },
+        lint: { rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions, minimumExampleRows: (config.lint as LintConfig | undefined)?.minimumExampleRows ?? inherited.lint?.minimumExampleRows },
         checks: config.checks === undefined ? inherited.checks : checks(config.checks, file),
         dictionary: config.dictionary === undefined ? inherited.dictionary : resolve(dirname(file), config.dictionary as string),
         spell: mergeSpelling(inherited.spell, config.spell === undefined ? undefined : parseSpelling(config.spell, file)),
