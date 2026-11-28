@@ -44,6 +44,7 @@ spell:
 lint:
   # Each rule accepts off, warning, or error.
   rules:
+    restricted-pattern: warning
     quotation-style: error
     step-period: error
     spelling-option: warning
@@ -82,6 +83,17 @@ lint:
   minimumExampleRows: 2
   # restrictedTags: ['@blocked']
   # obsoleteTags: ['@old']
+  # Each pattern uses a JavaScript regular expression (Unicode mode).
+  patterns:
+    - pattern: '\bshould\b'
+      regions: [step]
+      stepKinds: [then]
+      severity: warning
+      includeQuoted: false
+      ignoreCase: true
+    - pattern: '`'
+      regions: [prose]
+      severity: warning
   quotation:
     disallowed:
       - { start: '“', end: '”' }

@@ -180,6 +180,7 @@ test('groups name rules in the wizard', () => {
     checks: [lint]
     lint:
       rules:
+        restricted-pattern: off
         spelling-option: off
         comment: off
         unterminated-quote: off

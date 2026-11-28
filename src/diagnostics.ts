@@ -1,4 +1,4 @@
-export type Diagnostic = { category?: 'format' | 'lint' | 'spell'; path?: string; line?: number; column?: number; rule: string; severity: 'error' | 'warning'; message: string; word?: string };
+export type Diagnostic = { category?: 'format' | 'lint' | 'spell'; path?: string; line?: number; column?: number; rule: string; severity: 'error' | 'warning'; message: string; word?: string; pattern?: string; match?: string };
 export type OutputFormat = 'human' | 'json';
 
 export class Reporter {

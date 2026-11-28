@@ -99,6 +99,8 @@
               if (['format', 'lint', 'spell'].includes(category)) entry.append(element('span', { format: 'Format', lint: 'Lint', spell: 'Spell' }[category], 'category'));
               entry.append(element('strong', finding.severity === 'error' ? 'Error' : 'Warning', finding.severity), document.createTextNode(`: ${label}`));
               if (typeof finding.word === 'string') entry.append(document.createTextNode(': '), element('code', finding.word));
+              if (typeof finding.match === 'string') entry.append(document.createTextNode(': '), element('code', finding.match));
+              if (typeof finding.pattern === 'string') entry.append(document.createTextNode(' (pattern: '), element('code', finding.pattern), document.createTextNode(')'));
               if (Number.isInteger(finding.line)) entry.append(element('span', ` — line ${finding.line}${Number.isInteger(finding.column) ? `, column ${finding.column}` : ''}`, 'location'));
               entry.append(element('span', ` [${finding.rule}]`, 'rule'));
               findings.append(entry);
