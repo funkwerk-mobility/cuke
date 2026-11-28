@@ -61,7 +61,7 @@ test('scenario broad override beats feature specific override, and scenario spec
           | item |
           | colour |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:9:9:.*colour/);
   assert.notMatch(result.stderr, /sample\.feature:6:/);
@@ -97,7 +97,7 @@ test('checks escaped table cells at their original source column', () => {
         Given an account
           | one \\| acount |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:4:16:.*acount/);
 });
@@ -118,7 +118,7 @@ test('feature and scenario overrides stay within their own scopes', () => {
         Given a transfer
           | colour |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:12:9:.*colour/);
   assert.notMatch(result.stderr, /sample\.feature:(5|9):/);
@@ -196,7 +196,7 @@ test('checks docstring text after an escaped delimiter at its source location', 
           value \\"\\"\\" acount
           """
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:5:20:.*acount/);
 });
@@ -219,7 +219,7 @@ test('automatically uses every domain dictionary in all regions without leaking 
           | item |
           | florple |
   `);
-  const result = run(dir, '--only', 'spell', '--dictionary', 'dictionary', 'sample.feature');
+  const result = run(dir, 'spell', '--dictionary', 'dictionary', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /quabble/);
   assert.match(result.stderr, /knurbel/);

@@ -251,7 +251,7 @@ test('invalid region locale lists and scoped tag locales are rejected', () => {
     @spell-content=de-DE,xx-ZZ
     Feature: Account
   `);
-  const tag = run(dir, '--only', 'spell', 'sample.feature');
+  const tag = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(tag.status, 0);
   assert.match(tag.stderr, /sample\.feature:1:1:.*invalid spelling locales/);
 });
@@ -270,7 +270,7 @@ test('obsolete text overrides are rejected', () => {
     @spell-text=en-GB
     Feature: Account
   `);
-  const tag = run(dir, '--only', 'spell', 'sample.feature');
+  const tag = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(tag.status, 0);
   assert.match(tag.stderr, /sample\.feature:1:1:.*unsupported spelling option/);
 });

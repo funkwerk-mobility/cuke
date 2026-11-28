@@ -41,7 +41,7 @@ test('a project check list replaces the inherited list', () => {
   assert.strictEqual(result.stderr, '');
 });
 
-test('--only enables spelling when the selected configuration disables it', () => {
+test('the spell selector enables spelling when the selected configuration disables it', () => {
   const dir = workspace();
   writeFileSync(join(dir, 'cuke.yml'), 'checks: []\n');
   writeFileSync(join(dir, 'bad.feature'), outdent`
@@ -49,7 +49,7 @@ test('--only enables spelling when the selected configuration disables it', () =
       Scenario: Transfer
         Given acount
   `);
-  const result = run(dir, '--config', 'cuke.yml', '--only', 'spell', 'bad.feature');
+  const result = run(dir, '--config', 'cuke.yml', 'spell', 'bad.feature');
   assert.notStrictEqual(result.status, 0);
   assert.ok(result.stderr.includes('bad.feature:3:11:'), result.stderr);
 });
@@ -60,9 +60,9 @@ test('invalid configurations and options fail with a useful error', () => {
   const invalid = run(dir, '--config', 'invalid.yml');
   assert.notStrictEqual(invalid.status, 0);
   assert.match(invalid.stderr, /invalid\.yml.*nonsense/);
-  const missing = run(dir, '--only');
+  const missing = run(dir, '--config');
   assert.notStrictEqual(missing.status, 0);
-  assert.match(missing.stderr, /--only requires a value/);
+  assert.match(missing.stderr, /--config requires a value/);
 });
 
 test('cyclic configuration inheritance fails instead of recursing indefinitely', () => {
@@ -120,7 +120,7 @@ test('spelling is enabled by default and syntax is not a selectable check', () =
   const normal = run(dir, 'sample.feature');
   assert.notStrictEqual(normal.status, 0);
   assert.match(normal.stderr, /sample\.feature:3:11:.*acount/);
-  const invalid = run(dir, '--only', 'syntax', 'sample.feature');
+  const invalid = run(dir, 'syntax', 'sample.feature');
   assert.notStrictEqual(invalid.status, 0);
-  assert.match(invalid.stderr, /unknown or unavailable check: syntax/);
+  assert.match(invalid.stderr, /syntax.*(ENOENT|no such file)/i);
 });

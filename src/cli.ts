@@ -92,36 +92,41 @@ async function check(inputs: string[], checks: Check[], dictionary: string | und
   }
 }
 
-const usage = `Usage: cuke check [options] [files or directories...]
+const usage = `Usage: cuke <command> [options] [files or directories...]
+       cuke check [checks...] [options] [files or directories...]
 
 Commands:
-  check                 Check feature files
-  format                Format feature files in place
   configure             Configure cuke interactively
+  format                Format feature files in place
+  lint                  Check Gherkin style and structure
+  spell                 Check spelling
+  check                 Check feature files
 
 Options:
   --config <file>       Use a YAML configuration file
   --dictionary <path>   Use a custom dictionary directory or file
-  --only <checks>       Run only the named checks (comma-separated)
   --fix                 Apply available fixes
   --json                Output diagnostics as JSON
   --limit <number>      Maximum diagnostics to display (default: 100)
   --verbose             Show checks as they start
-  --help                Show this help`;
+  --help                Show this help
+  --                    Treat remaining arguments as paths`;
 
 if (process.argv[2] === 'configure') {
   try { await configure(process.argv.slice(3)); }
   catch (error) { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1; }
-} else if (['check', 'format'].includes(process.argv[2]) && process.argv.length === 4 && process.argv[3] === '--help') {
+} else if (['check', 'format', 'spell', 'lint'].includes(process.argv[2]) && process.argv.length === 4 && process.argv[3] === '--help') {
   console.log(usage);
-} else if (process.argv[2] === 'check' || process.argv[2] === 'format') {
+} else if (['check', 'format', 'spell', 'lint'].includes(process.argv[2])) {
   const formatting = process.argv[2] === 'format';
   let format: OutputFormat = 'human';
   const errorFormat: OutputFormat = process.argv.slice(3).includes('--json') ? 'json' : 'human';
   try {
     const inputs: string[] = [];
     let config: string | undefined;
-    let only: string[] | undefined;
+    const selectedChecks: string[] = [];
+    let pathsStarted = false;
+    let pathsOnly = false;
     let dictionary: string | undefined;
     let verbose = false;
     let fix = formatting;
@@ -129,24 +134,26 @@ if (process.argv[2] === 'configure') {
     const args = process.argv.slice(3);
     for (let i = 0; i < args.length; i++) {
       const arg = args[i];
-      if (arg === '--verbose') verbose = true;
+      if (pathsOnly) inputs.push(arg);
+      else if (arg === '--') { pathsOnly = true; pathsStarted = true; }
+      else if (arg === '--verbose') verbose = true;
       else if (arg === '--fix') fix = true;
       else if (arg === '--json') format = 'json';
-      else if (arg === '--config' || arg === '--only' || arg === '--dictionary' || arg === '--limit') {
+      else if (arg === '--config' || arg === '--dictionary' || arg === '--limit') {
         const value = args[++i];
         if (!value || value.startsWith('--')) throw new Error(`${arg} requires a value`);
         if (arg === '--limit') {
           if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new Error('--limit must be a nonnegative integer');
           limit = Number(value);
-        } else if (arg === '--only' && formatting) throw new Error('--only cannot be used with format');
-        else if (arg === '--config') config = value;
+        } else if (arg === '--config') config = value;
         else if (arg === '--dictionary') dictionary = value;
-        else only = [...(only ?? []), ...value.split(',')];
+
       } else if (arg.startsWith('-')) throw new Error(`Unknown option: ${arg}`);
-      else inputs.push(arg);
+      else if (process.argv[2] === 'check' && !pathsStarted && ['spell', 'lint', 'format'].includes(arg)) selectedChecks.push(arg);
+      else { pathsStarted = true; inputs.push(arg); }
     }
     const configPath = config ?? rememberedConfiguration();
-    const selected = resolveConfiguration(configPath, formatting ? ['format'] : only);
+    const selected = resolveConfiguration(configPath, process.argv[2] === 'check' ? (selectedChecks.length ? selectedChecks : undefined) : [process.argv[2]]);
     if (configPath === undefined && selected.checks.includes('format')) Object.assign(selected, prettierFallback());
     const reporter = new Reporter(format, limit ?? selected.diagnosticLimit ?? 100);
     await check(inputs, selected.checks, dictionary ?? selected.dictionary, verbose, fix, reporter, selected.spell, selected.stepTableHeader, selected.tagLayout, selected.printWidth, selected.tabWidth, selected.useTabs, selected.lint);

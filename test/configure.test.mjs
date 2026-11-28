@@ -28,7 +28,7 @@ test('skips spelling questions when spelling is deselected and remembers the con
     diagnostics:
       limit: 17
   `);
-  const result = wizard(dir, [['Configuration file', '\r'], ['Checks to run by default', ' \r'], ['Step data tables have a header row?', '\r']]);
+  const result = wizard(dir, [['Configuration file', '\r'], ['Checks to run by default', `${down}${down} \r`], ['Step data tables have a header row?', '\r']]);
   assert.strictEqual(result.status, 0, result.output);
   assert.match(result.output, /Saved and selected configuration: cuke\.yml/);
   assert.notMatch(result.output, /Custom dictionary path|Specification language|spelling language overrides/);
@@ -127,4 +127,51 @@ test('escape leaves the file and remembered configuration untouched', () => {
   assert.notStrictEqual(result.status, 0);
   assert.strictEqual(readFileSync(join(dir, '.cuke.yml'), 'utf8'), 'checks: []\n');
   assert.match(cuke(dir, 'configure', '--show').stdout, /No configuration selected/);
+});
+
+test('configures lint rule severities and preserves inherited settings', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'base.yml'), outdent`
+    checks: [lint]
+    lint:
+      rules:
+        comment: error
+      commentExceptions: ['^# TODO:']
+  `);
+  writeFileSync(join(dir, 'cuke.yml'), 'extends: base.yml\n');
+  const result = wizard(dir, [
+    ['Checks to run by default', '\r'],
+    ['Step data tables have a header row?', '\r'],
+    ['Lint rules', `${down} \r`],
+    ['Comments: severity', '\r'],
+    ['Empty scenarios: severity', `${down}\r`],
+    ['Keywords in prose: severity', '\r'],
+  ], '--config', 'cuke.yml');
+  assert.strictEqual(result.status, 0, result.output);
+  const settings = parse(readFileSync(join(dir, 'cuke.yml'), 'utf8'));
+  assert.deepEqual(settings, { extends: 'base.yml', lint: { rules: { 'unterminated-quote': 'off', 'empty-scenario': 'warning' } } });
+  writeFileSync(join(dir, 'sample.feature'), 'Feature: Example\n  # note\n  Scenario: Empty\n');
+  const check = cuke(dir, 'lint', '--config', 'cuke.yml', 'sample.feature');
+  assert.match(check.stderr, /\[error, comment\]/);
+  assert.match(check.stderr, /\[warning, empty-scenario\]/);
+});
+
+test('configures formatting, lint and spelling in order and can re-enable a rule', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [format, lint, spell]
+    lint:
+      rules:
+        comment: off
+  `);
+  const result = wizard(dir, [
+    ['Checks to run by default', '\r'], ['Step data tables have a header row?', '\r'],
+    ['Tag layout', '\r'], ['Line width', '\r'], ['Indentation width', '\r'], ['Use tabs for indentation?', '\r'],
+    ['Lint rules', ' \r'], ['Comments: severity', '\r'], ['Unterminated double quotes: severity', '\r'],
+    ['Empty scenarios: severity', '\r'], ['Keywords in prose: severity', '\r'],
+    ['Custom dictionary path', '\r'], ['Specification language for English', '\r'],
+    ['Which spelling language overrides', '\r'],
+  ], '--config', 'cuke.yml');
+  assert.strictEqual(result.status, 0, result.output);
+  assert.strictEqual(parse(readFileSync(join(dir, 'cuke.yml'), 'utf8')).lint.rules.comment, 'warning');
 });

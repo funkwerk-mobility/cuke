@@ -11,7 +11,7 @@ test('dotted language tags apply to their regions and specification', () => {
       Scenario: Show "Hinweis"
         Given the colour
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.strictEqual(result.status, 0, result.stderr);
 });
 
@@ -32,7 +32,7 @@ test('dotted overrides cover prose, content, quotes, tables, data tables, exampl
           | item |
           | Bahnsteig |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.strictEqual(result.status, 0, result.stderr);
 });
 
@@ -50,7 +50,7 @@ test('off disables a region and a more specific scoped language enables it again
           | Bahnsteig |
           | quabble |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:10:.*quabble/);
   assert.notMatch(result.stderr, /sample\.feature:(5|9):/);
@@ -66,7 +66,7 @@ test('spell off suppresses spelling for its scope and retains sibling checks', (
       Scenario: Second
         Given quabble
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:6:.*quabble/);
   assert.notMatch(result.stderr, /sample\.feature:(3|4):/);
@@ -82,7 +82,7 @@ test('feature table header convention applies to all step tables', () => {
           | Bahnsteig |
           | Bahnsteig |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:5:.*Bahnsteig/);
   assert.notMatch(result.stderr, /sample\.feature:6:/);
@@ -97,7 +97,7 @@ test('rejects invalid tags and a table convention outside the feature', () => {
       Scenario: First
         Given a transfer
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /invalid spelling locales/);
   assert.match(result.stderr, /on a Feature/);
@@ -114,7 +114,7 @@ test('Examples specification language applies to its quoted title and values', (
           | Bahnsteig |
           | Bahnsteig |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.strictEqual(result.status, 0, result.stderr);
 });
 
@@ -124,7 +124,7 @@ test('rejects invalid spell switch values', () => {
     @spell=on
     Feature: Account
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /invalid spelling option/);
 });

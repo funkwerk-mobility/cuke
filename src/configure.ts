@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as p from '@clack/prompts';
 import { isMap, parseDocument, type Node } from 'yaml';
+import { lintRules, type LintRule } from './lint.js';
 import { resolveConfiguration } from './config.js';
 import { configuredLocale, locales, spellingLocale, type Region } from './policies.js';
 
@@ -73,8 +74,8 @@ export async function configure(args: string[]): Promise<void> {
   let changed = !exists;
 
   const checks = answer(await p.multiselect({ message: 'Checks to run by default', required: false,
-      options: [{ value: 'spell', label: 'Spelling' }, { value: 'format', label: 'Formatting' }, { value: 'lint', label: 'Lint' }], initialValues: current.checks }));
-  if (checks.join(',') !== current.checks.join(',')) { document.set('checks', checks); changed = true; }
+      options: [{ value: 'format', label: 'Formatting' }, { value: 'lint', label: 'Lint' }, { value: 'spell', label: 'Spelling' }], initialValues: current.checks }));
+  if (checks.length !== current.checks.length || checks.some(check => !current.checks.includes(check))) { document.set('checks', checks); changed = true; }
   const stepHeader = answer(await p.confirm({ message: 'Step data tables have a header row?', initialValue: current.stepTableHeader ?? false }));
   if (stepHeader !== (current.stepTableHeader ?? false)) { document.setIn(['tables', 'stepHeader'], stepHeader); changed = true; }
   if (checks.includes('format')) {
@@ -91,6 +92,21 @@ export async function configure(args: string[]): Promise<void> {
     if (indent !== (current.tabWidth ?? 2)) { document.setIn(['format', 'tabWidth'], indent); changed = true; }
     const useTabs = answer(await p.confirm({ message: 'Use tabs for indentation?', initialValue: current.useTabs ?? false }));
     if (useTabs !== (current.useTabs ?? false)) { document.setIn(['format', 'useTabs'], useTabs); changed = true; }
+  }
+  if (checks.includes('lint')) {
+    const rules = Object.entries(lintRules) as [LintRule, (typeof lintRules)[LintRule]][];
+    const enabled = answer(await p.multiselect({ message: 'Lint rules', required: false,
+      options: rules.map(([value, rule]) => ({ value, label: rule.label })),
+      initialValues: rules.filter(([name, rule]) => (current.lint?.rules?.[name] ?? rule.defaultSeverity) !== 'off').map(([name]) => name),
+    }));
+    for (const [name, rule] of rules) {
+      const currentSeverity = current.lint?.rules?.[name] ?? rule.defaultSeverity;
+      const severity = enabled.includes(name) ? answer(await p.select({ message: `${rule.label}: severity`,
+        initialValue: currentSeverity === 'off' ? rule.defaultSeverity : currentSeverity,
+        options: [{ value: 'error', label: 'Error' }, { value: 'warning', label: 'Warning' }],
+      })) : 'off';
+      if (severity !== currentSeverity) { document.setIn(['lint', 'rules', name], severity); changed = true; }
+    }
   }
   if (checks.includes('spell')) {
     const initialDictionary = current.dictionary ? relative(process.cwd(), current.dictionary) || '.' : 'spellchecker';

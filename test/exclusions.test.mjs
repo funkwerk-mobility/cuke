@@ -15,7 +15,7 @@ test('feature exclusions skip tables and example values, but not steps or header
           | hedder |
           | vallue |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:4:11:.*acount/);
   assert.match(result.stderr, /sample\.feature:7:9:.*hedder/);
@@ -47,7 +47,7 @@ test('scenario and Examples exclusions do not leak to siblings', () => {
           | item |
           | vallue |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.notMatch(result.stderr, /sample\.feature:(5|8|18):/);
   assert.match(result.stderr, /sample\.feature:12:9:.*tabllle/);
@@ -70,7 +70,7 @@ test('language tags affect examples and docstrings, not prose or step tables', (
           | Bahnsteig |
           | Bahnsteig |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:4:11:.*Bahnsteig/);
   assert.match(result.stderr, /sample\.feature:5:9:.*Bahnsteig/);
@@ -95,7 +95,7 @@ test('docstring language override and Examples tags stay within their own scopes
           | item |
           | Bahnsteig |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:5:17:.*quabble/);
   assert.notMatch(result.stderr, /sample\.feature:10:/);
@@ -111,7 +111,7 @@ test('malformed and unknown spellchecker options produce clickable errors', () =
     @spellchecker-unexpected=de
     Feature: Account
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:1:1:.*tables,banana/);
   assert.match(result.stderr, /sample\.feature:2:1:.*language=xx/);

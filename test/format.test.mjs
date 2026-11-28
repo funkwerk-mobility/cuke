@@ -14,11 +14,11 @@ test('format checks without writing and fixes indentation and aligned tables ide
     |longer|x|
   `;
   writeFileSync(file, original);
-  const check = run(dir, '--only', 'format', 'example.feature');
+  const check = run(dir, 'format', 'example.feature');
   assert.notStrictEqual(check.status, 0);
   assert.match(check.stderr, /example\.feature:.*format/);
   assert.strictEqual(readFileSync(file, 'utf8'), original);
-  const fix = run(dir, '--only', 'format', '--fix', 'example.feature');
+  const fix = run(dir, 'format', '--fix', 'example.feature');
   assert.strictEqual(fix.status, 0, fix.stderr);
   assert.match(fix.stdout, /example\.feature/);
   assert.strictEqual(readFileSync(file, 'utf8'), outdent`
@@ -29,7 +29,7 @@ test('format checks without writing and fixes indentation and aligned tables ide
           | one    | two |
           | longer | x   |
   `);
-  const again = run(dir, '--only', 'format', '--fix', 'example.feature');
+  const again = run(dir, 'format', '--fix', 'example.feature');
   assert.strictEqual(again.status, 0, again.stderr);
   assert.strictEqual(again.stdout, '');
 });
@@ -71,7 +71,7 @@ test('preserves tag line breaks and explanations by default', () => {
     @skip # reason
     Feature: Example
   `);
-  const result = run(dir, '--only', 'format', '--fix', 'example.feature');
+  const result = run(dir, 'format', '--fix', 'example.feature');
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(readFileSync(join(dir, 'example.feature'), 'utf8'), outdent`
     @one @two
@@ -94,7 +94,7 @@ test('normalizes description blank lines and preserves inline table comments', (
           | a | b | # explanation
           | long | x |
   `);
-  const result = run(dir, '--only', 'format', '--fix', 'example.feature');
+  const result = run(dir, 'format', '--fix', 'example.feature');
   assert.strictEqual(result.status, 0, result.stderr);
   assert.match(readFileSync(file, 'utf8'), /words\n\n  more/);
   assert.match(readFileSync(file, 'utf8'), /\| a +\| b \| # explanation/);
@@ -107,7 +107,7 @@ test('preserves tag lines while normalizing spaces', () => {
     @one    @two # reason
     Feature: Example
   `);
-  const result = run(dir, '--only', 'format', '--fix', 'example.feature');
+  const result = run(dir, 'format', '--fix', 'example.feature');
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(readFileSync(file, 'utf8'), outdent`
     @one @two # reason
@@ -128,14 +128,14 @@ test('requires a blank line between the last step and Examples', () => {
           | ICE  |
   `;
   writeFileSync(file, source);
-  const check = run(dir, '--only', 'format', 'outline.feature');
+  const check = run(dir, 'format', 'outline.feature');
   assert.notStrictEqual(check.status, 0);
   assert.match(check.stderr, /outline\.feature:5:1:.*blank line/i);
   assert.strictEqual(readFileSync(file, 'utf8'), source);
-  const fixed = run(dir, '--only', 'format', '--fix', 'outline.feature');
+  const fixed = run(dir, 'format', '--fix', 'outline.feature');
   assert.strictEqual(fixed.status, 0, fixed.stderr);
   assert.strictEqual(readFileSync(file, 'utf8'), source.replace('    Examples:', '\n    Examples:'));
-  assert.strictEqual(run(dir, '--only', 'format', 'outline.feature').status, 0);
+  assert.strictEqual(run(dir, 'format', 'outline.feature').status, 0);
 });
 
 test('normalizes spacing after section keywords without changing title content', () => {
@@ -148,10 +148,10 @@ test('normalizes spacing after section keywords without changing title content',
         Given a train
   `;
   writeFileSync(file, source);
-  const check = run(dir, '--only', 'format', 'outline.feature');
+  const check = run(dir, 'format', 'outline.feature');
   assert.notStrictEqual(check.status, 0);
   assert.strictEqual(readFileSync(file, 'utf8'), source);
-  const fixed = run(dir, '--only', 'format', '--fix', 'outline.feature');
+  const fixed = run(dir, 'format', '--fix', 'outline.feature');
   assert.strictEqual(fixed.status, 0, fixed.stderr);
   assert.strictEqual(readFileSync(file, 'utf8'), outdent`
     Feature: Timetable
@@ -159,7 +159,7 @@ test('normalizes spacing after section keywords without changing title content',
       Scenario: Show the "red  signal"
         Given a train
   `);
-  assert.strictEqual(run(dir, '--only', 'format', 'outline.feature').status, 0);
+  assert.strictEqual(run(dir, 'format', 'outline.feature').status, 0);
 });
 
 test('normalizes spacing and wraps prose and tags with configurable indentation', () => {
@@ -227,7 +227,7 @@ test('preserves spacing inside quoted step arguments and docstrings', () => {
           keep  this
           """
   `);
-  const fix = run(dir, '--only', 'format', '--fix', 'quotes.feature');
+  const fix = run(dir, 'format', '--fix', 'quotes.feature');
   assert.strictEqual(fix.status, 0, fix.stderr);
   assert.strictEqual(readFileSync(file, 'utf8'), outdent`
     Feature: Example
@@ -278,7 +278,7 @@ test('keeps punctuation attached to quoted prose while wrapping', () => {
         Given a train
   `;
   writeFileSync(file, source);
-  const fixed = run(dir, '--only', 'format', '--fix', 'example.feature');
+  const fixed = run(dir, 'format', '--fix', 'example.feature');
   assert.strictEqual(fixed.status, 0, fixed.stderr);
   assert.strictEqual(readFileSync(file, 'utf8'), source);
 });
@@ -334,7 +334,7 @@ test('format fallback also applies to check, and malformed Prettier settings are
   const dir = workspace();
   writeFileSync(join(dir, '.prettierrc.yml'), 'tabWidth: 0\n');
   writeFileSync(join(dir, 'example.feature'), 'Feature: Example\n');
-  const result = run(dir, '--only', 'format', 'example.feature');
+  const result = run(dir, 'format', 'example.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /tabWidth must be a positive integer/);
 });

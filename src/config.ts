@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { mergeSpelling, parseSpelling, type SpellConfig } from './policies.js';
 
-import type { LintConfig } from './lint.js';
+import { lintRules, type LintConfig } from './lint.js';
 import type { TagLayout } from './format.js';
 
 export type Check = 'spell' | 'format' | 'lint';
@@ -56,7 +56,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
-            if (!['comment', 'unterminated-quote', 'empty-scenario'].includes(rule)) throw new Error(`${file}: unknown lint rule: ${rule}`);
+            if (!Object.hasOwn(lintRules, rule)) throw new Error(`${file}: unknown lint rule: ${rule}`);
             if (!['off', 'warning', 'error'].includes(String(severity))) throw new Error(`${file}: invalid severity for lint rule ${rule}`);
           }
         }
@@ -100,7 +100,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
     } finally { active.delete(canonical); }
   }
   const configured: Configuration = path === undefined ? { checks: ['spell'] } : load(resolve(path));
-  return { ...configured, checks: only === undefined ? configured.checks : checks(only, '--only') };
+  return { ...configured, checks: only === undefined ? configured.checks : checks(only, 'command') };
 }
 
 /** Read the formatting settings shared with Prettier when no Cuke configuration is selected. */

@@ -10,9 +10,11 @@ npm run build
 npm run test:features
 ```
 
-`npm test` also builds Cuke and runs both the Vitest suite and these Cucumber scenarios. CI separately checks the scenarios with Cuke using `node dist/cli.js check --config features/doc/cuke.yml features/`. The spelling scenario excludes its docstrings and step data table from spelling because they contain deliberate mistakes and expected diagnostic words; those inputs are checked by the scenario itself.
+`npm test` also builds Cuke and runs both the Vitest suite and these Cucumber scenarios. CI separately checks the scenarios with Cuke using `node dist/cli.js check --config features/doc/cuke.yml features/`. The spelling and lint scenarios exclude their docstrings and step data tables from spelling because they contain deliberate mistakes and expected diagnostic words; those inputs are checked by the scenarios themselves.
 
 [Spelling](../spelling.feature) demonstrates US English specification text, German quoted content, tables and a docstring, a custom dictionary and a forbidden word. It expects two unknown words and one forbidden word.
+
+[Lint](../linting.feature) demonstrates configurable structural and style checks, including descriptions and scenarios inside a Rule. It asserts diagnostic locations, severities and rule names.
 
 [Formatting](../formatting.feature) demonstrates indentation, spacing, blank lines and table alignment. It asserts the complete formatted feature and checks that it passes a subsequent formatting check.
 

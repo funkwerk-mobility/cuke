@@ -1,7 +1,7 @@
 import { test, assert } from 'vitest';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { workspace, run, outdent } from './fixtures.mjs';
+import { workspace, run, runCommand, outdent } from './fixtures.mjs';
 
 test('check accepts a valid feature silently', () => {
   const dir = workspace();
@@ -74,7 +74,7 @@ test('verbose output shows each check when it starts and avoids duplicate files'
       Scenario: Transfer
         Given an account
   `);
-  const result = run(dir, '--verbose', '--only', 'spell', '.', 'valid.feature');
+  const result = run(dir, '--verbose', 'spell', '.', 'valid.feature');
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(result.stdout, outdent`
     Parsing: valid.feature
@@ -89,8 +89,49 @@ test('verbose reports parsing but not spelling if parsing fails', () => {
     # language: unknown
     Feature: Bad
   `);
-  const result = run(dir, '--verbose', '--only', 'spell', 'bad.feature');
+  const result = run(dir, '--verbose', 'spell', 'bad.feature');
   assert.notStrictEqual(result.status, 0);
   assert.strictEqual(result.stdout, 'Parsing: bad.feature\n');
   assert.match(result.stderr, /bad\.feature:1:1:/);
+});
+
+test('tool commands and check selectors choose checks without changing files', () => {
+  const dir = workspace();
+  const file = join(dir, 'sample.feature');
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: []\n');
+  writeFileSync(file, 'Feature: Account\n  Scenario: Empty\n');
+  const lint = runCommand(dir, 'lint', '--config', 'cuke.yml', 'sample.feature');
+  assert.match(lint.stderr, /empty-scenario/);
+  const combined = run(dir, 'lint', 'format', '--config', 'cuke.yml', 'sample.feature');
+  assert.match(combined.stderr, /empty-scenario/);
+  assert.match(combined.stderr, /\[error, format\]/);
+  assert.strictEqual(readFileSync(file, 'utf8'), 'Feature: Account\n  Scenario: Empty\n');
+});
+
+test('double dash disambiguates a directory named like a check', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'lint'));
+  writeFileSync(join(dir, 'lint', 'sample.feature'), 'Feature: Example\n  Scenario: Empty\n');
+  const result = run(dir, 'lint', '--', 'lint');
+  assert.match(result.stderr, /lint\/sample\.feature:2:3:.*empty-scenario/);
+});
+
+test('spell command selects spelling regardless of configured checks', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: []\n');
+  writeFileSync(join(dir, 'sample.feature'), 'Feature: Example\n  Scenario: Example\n    Given acount\n');
+  const result = runCommand(dir, 'spell', '--config', 'cuke.yml', 'sample.feature');
+  assert.strictEqual(result.status, 1);
+  assert.match(result.stderr, /unknown word: acount/);
+});
+
+test('help lists the commands and removed --only is rejected', () => {
+  const dir = workspace();
+  const help = runCommand(dir, '--help');
+  assert.match(help.stdout, /\bspell\b/);
+  assert.match(help.stdout, /\blint\b/);
+  assert.notMatch(help.stdout, /--only/);
+  const removed = run(dir, '--only', 'spell');
+  assert.strictEqual(removed.status, 1);
+  assert.match(removed.stderr, /Unknown option: --only/);
 });
