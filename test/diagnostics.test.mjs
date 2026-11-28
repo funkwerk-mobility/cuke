@@ -14,7 +14,7 @@ test('JSON diagnostics contain locations, descriptive rules and severity', () =>
   assert.notStrictEqual(result.status, 0);
   assert.strictEqual(result.stderr, '');
   const report = JSON.parse(result.stdout);
-  assert.deepStrictEqual(report.diagnostics, [{ path: 'sample.feature', line: 3, column: 14, rule: 'unknown-word', severity: 'error', word: 'acount' }]);
+  assert.deepStrictEqual(report.diagnostics, [{ category: 'spell', path: 'sample.feature', line: 3, column: 14, rule: 'unknown-word', severity: 'error', word: 'acount' }]);
   assert.strictEqual(report.total, 1);
   assert.notProperty(report, 'hidden');
 });
@@ -112,4 +112,20 @@ test('reports an invalid spelling tag once in a fix run', () => {
   assert.notStrictEqual(result.status, 0);
   const report = JSON.parse(result.stdout);
   assert.strictEqual(report.diagnostics.filter(item => item.rule === 'spelling-option').length, 1);
+});
+
+test('JSON identifies format, lint and spelling diagnostics by category', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+
+      # A comment
+      Scenario:  Transfer
+        Given an acount
+  `);
+  const result = run(dir, 'format', 'lint', 'spell', '--json', 'sample.feature');
+  const diagnostics = JSON.parse(result.stdout).diagnostics;
+  for (const [rule, category] of [['format', 'format'], ['comment', 'lint'], ['unknown-word', 'spell']]) {
+    assert.strictEqual(diagnostics.find(item => item.rule === rule)?.category, category);
+  }
 });
