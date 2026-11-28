@@ -1,6 +1,9 @@
+import { basename } from 'node:path';
 import { dialects } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
 import type { Reporter } from './diagnostics.js';
+
+export const defaultNameLengths = { minimum: 1, maximum: 120 } as const;
 
 export type Severity = 'off' | 'warning' | 'error';
 export const lintRules = {
@@ -16,6 +19,13 @@ export const lintRules = {
   'use-conjunction': { label: 'Conjunctions between steps of the same kind', defaultSeverity: 'off' },
   'background-given': { label: 'Only Given steps in Backgrounds', defaultSeverity: 'off' },
   'use-background': { label: 'Repeated Given chains', defaultSeverity: 'off' },
+  'name-capitalization': { label: 'Name capitalization', defaultSeverity: 'off' },
+  'name-length': { label: 'Name length', defaultSeverity: 'off' },
+  'feature-filename': { label: 'Feature name matches filename', defaultSeverity: 'off' },
+  'feature-name': { label: 'Feature names', defaultSeverity: 'off' },
+  'scenario-name': { label: 'Scenario names', defaultSeverity: 'off' },
+  'feature-description': { label: 'Feature descriptions', defaultSeverity: 'off' },
+  'duplicate-scenario-name': { label: 'Duplicate Scenario names', defaultSeverity: 'off' },
   'examples-name': { label: 'Examples block names', defaultSeverity: 'off' },
   'examples-table': { label: 'Examples table headers and rows', defaultSeverity: 'off' },
   'outline-examples': { label: 'Scenario Outlines without Examples', defaultSeverity: 'off' },
@@ -23,7 +33,7 @@ export const lintRules = {
   'unused-example-variable': { label: 'Unused Examples columns', defaultSeverity: 'off' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; minimumNameLength?: number; maximumNameLength?: number; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case' };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig): void {
   const lines = source.split(/\r?\n/u);
@@ -170,8 +180,25 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       }
     }
   }
+  function checkName(node: { name: string; location: { line: number; column?: number } }): void {
+    const name = node.name.trim();
+    if (!name) return;
+    const letter = name.match(/\p{L}/u)?.[0];
+    const capitalization = config?.nameCapitalization ?? 'upper';
+    if (letter && letter !== (capitalization === 'upper' ? letter.toLocaleUpperCase() : letter.toLocaleLowerCase())) report('name-capitalization', node.location, `Name must start with a ${capitalization === 'upper' ? 'capital' : 'lowercase'} letter`);
+    const length = Array.from(name).length;
+    const min = config?.minimumNameLength ?? defaultNameLengths.minimum;
+    const max = config?.maximumNameLength ?? defaultNameLengths.maximum;
+    if (length < min || length > max) report('name-length', node.location, `Name must contain between ${min} and ${max} characters`);
+  }
+  const scenarioNames = new Set<string>();
   function scenario(node: import('@cucumber/messages').Scenario, next?: import('@cucumber/messages').Scenario): void {
     description(node);
+    checkName(node);
+    const name = node.name.trim();
+    if (!name) report('scenario-name', node.location, 'Scenario has no name');
+    else if (scenarioNames.has(name)) report('duplicate-scenario-name', node.location, `Duplicate Scenario name: ${name}`);
+    if (name) scenarioNames.add(name);
     checkSteps(node.steps, false);
     const emptySeverity = config?.rules?.['empty-scenario'] ?? lintRules['empty-scenario'].defaultSeverity;
     if (!node.steps.length && emptySeverity !== 'off') {
@@ -207,6 +234,15 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   }
   const feature = document.feature;
   if (!feature) return;
+  checkName(feature);
+  if (feature.name.trim()) {
+    const normalization = config?.filenameNormalization ?? 'kebab-case';
+    const normalize = (value: string) => normalization === 'exact' ? value : value.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, normalization === 'kebab-case' ? '-' : '_').replace(/^[-_]+|[-_]+$/gu, '');
+    const expected = normalize(feature.name.trim());
+    if (normalize(basename(path, '.feature')) !== expected) report('feature-filename', feature.location, `Feature name does not match filename; expected ${expected}.feature`);
+  }
+  if (!feature.name.trim()) report('feature-name', feature.location, 'Feature has no name');
+  if (!feature.description.trim()) report('feature-description', feature.location, 'Feature has no description');
   description(feature);
   const featureBackgrounds = feature.children.flatMap(child => child.background ? [child.background] : []);
   compareChains(feature.children.flatMap(child => child.scenario ? [child.scenario] : []), featureBackgrounds);

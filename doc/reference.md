@@ -94,6 +94,13 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `use-conjunction` | off | Require a conjunction between consecutive steps of the same kind. |
 | `background-given` | off | Require Background steps to be Given steps or their conjunctions. |
 | `use-background` | off | Flag Given prefixes shared by all sibling scenarios or repeated from an applicable Background. |
+| `feature-name` | off | Require a Feature name. |
+| `scenario-name` | off | Require Scenario and Scenario Outline names. |
+| `feature-description` | off | Require a Feature description. |
+| `duplicate-scenario-name` | off | Flag repeated nonempty Scenario and Outline names within a feature, including Rules. Comparison is case-sensitive. |
+| `name-capitalization` | off | Check the first letter of Feature and Scenario names. |
+| `name-length` | off | Check the length of Feature and Scenario names. |
+| `feature-filename` | off | Compare the Feature name with the feature filename. |
 | `examples-name` | off | Require a name for each Examples block. |
 | `examples-table` | off | Require a header and at least one body row in each Examples block. |
 | `outline-examples` | off | Require Examples blocks in Scenario Outlines. |
@@ -118,6 +125,10 @@ lint:
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
 
 When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can also be set in the wizard. Each Examples block is checked separately for unused columns.
+
+Set `lint.nameCapitalization` to `upper` (default) or `lower`; it checks the first Unicode letter in each name. `lint.minimumNameLength` and `lint.maximumNameLength` are inclusive character limits, defaulting to 1 and 120. They must be positive integers and the minimum cannot exceed the maximum. The wizard offers these settings when the associated rules are enabled.
+
+`lint.filenameNormalization` controls `feature-filename`: `kebab-case` (default) and `snake_case` lowercase both the title and filename, normalize Unicode to NFC, and replace runs of non-alphanumeric characters with the respective separator; `exact` compares the title and filename literally. The `.feature` extension and directory are excluded. The wizard offers the same choices.
 
 Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.
 

@@ -375,3 +375,107 @@ test('accepts valid multiple Examples and honors inherited minimum overrides', (
   assert.strictEqual(invalid.status, 1);
   assert.match(invalid.stderr, /minimumExampleRows must be a positive integer/);
 });
+
+test('checks feature and scenario names including scenarios inside Rules', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    lint:
+      rules:
+        feature-name: error
+        scenario-name: error
+        feature-description: warning
+        duplicate-scenario-name: error
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature:
+      Scenario:
+        Given a step
+      Rule: A rule
+        Scenario: Repeated
+          Given a step
+        Scenario: Repeated
+          Given a step
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1, result.stderr);
+  const diagnostics = JSON.parse(result.stdout).diagnostics;
+  assert.deepEqual(diagnostics.map(({ line, rule }) => ({ line, rule })), [
+    { line: 1, rule: 'feature-name' },
+    { line: 1, rule: 'feature-description' },
+    { line: 2, rule: 'scenario-name' },
+    { line: 7, rule: 'duplicate-scenario-name' },
+  ]);
+});
+
+test('checks configured capitalization, lengths and normalized feature filenames', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    lint:
+      nameCapitalization: upper
+      minimumNameLength: 4
+      maximumNameLength: 12
+      filenameNormalization: kebab-case
+      rules:
+        name-capitalization: warning
+        name-length: error
+        feature-filename: error
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: wrong title
+      Scenario: no
+        Given a step
+      Rule: A rule
+        Scenario: Name much too long
+          Given a step
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1, result.stderr);
+  const diagnostics = JSON.parse(result.stdout).diagnostics;
+  assert.deepEqual(diagnostics.map(({ line, rule }) => ({ line, rule })), [
+    { line: 1, rule: 'name-capitalization' },
+    { line: 1, rule: 'feature-filename' },
+    { line: 2, rule: 'name-capitalization' },
+    { line: 2, rule: 'name-length' },
+    { line: 5, rule: 'name-length' },
+  ]);
+});
+
+test('accepts valid names using inherited and overridden conventions', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'base.yml'), outdent`
+    lint:
+      nameCapitalization: lower
+      minimumNameLength: 3
+      maximumNameLength: 20
+      filenameNormalization: exact
+      rules:
+        feature-name: error
+        scenario-name: error
+        feature-description: error
+        duplicate-scenario-name: error
+        name-capitalization: error
+        name-length: error
+        feature-filename: error
+        examples-name: error
+  `);
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    extends: base.yml
+    lint:
+      filenameNormalization: snake_case
+  `);
+  writeFileSync(join(dir, 'eating_cucumbers.feature'), outdent`
+    Feature: eating cucumbers
+      A description.
+      Rule: Existing rule
+        Scenario: eating some
+          Given a step
+        Scenario Outline: eating more
+          Given <amount> cucumbers
+          Examples: amounts
+            | amount |
+            | 12     |
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'eating_cucumbers.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics, []);
+});

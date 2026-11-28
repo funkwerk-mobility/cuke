@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as p from '@clack/prompts';
 import { isMap, parseDocument, type Node } from 'yaml';
-import { lintRules, type LintRule } from './lint.js';
+import { defaultNameLengths, lintRules, type LintRule } from './lint.js';
 import { resolveConfiguration } from './config.js';
 import { configuredLocale, locales, spellingLocale, type Region } from './policies.js';
 
@@ -106,6 +106,29 @@ export async function configure(args: string[]): Promise<void> {
         options: [{ value: 'error', label: 'Error' }, { value: 'warning', label: 'Warning' }],
       })) : 'off';
       if (severity !== currentSeverity) { document.setIn(['lint', 'rules', name], severity); changed = true; }
+    }
+    if (enabled.includes('name-capitalization')) {
+      const currentCase = current.lint?.nameCapitalization ?? 'upper';
+      const value = answer(await p.select({ message: 'Names begin with', initialValue: currentCase,
+        options: [{ value: 'upper', label: 'An uppercase letter' }, { value: 'lower', label: 'A lowercase letter' }],
+      }));
+      if (value !== currentCase) { document.setIn(['lint', 'nameCapitalization'], value); changed = true; }
+    }
+    if (enabled.includes('name-length')) {
+      const positive = (value: string | undefined) => value && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)) ? undefined : 'Enter a positive integer.';
+      const currentMin = current.lint?.minimumNameLength ?? defaultNameLengths.minimum;
+      const currentMax = current.lint?.maximumNameLength ?? defaultNameLengths.maximum;
+      const min = Number(answer(await p.text({ message: 'Minimum name length', initialValue: String(currentMin), validate: positive })));
+      const max = Number(answer(await p.text({ message: 'Maximum name length', initialValue: String(Math.max(currentMax, min)), validate: value => positive(value) ?? (Number(value) < min ? 'Must be at least the minimum.' : undefined) })));
+      if (min !== currentMin) { document.setIn(['lint', 'minimumNameLength'], min); changed = true; }
+      if (max !== currentMax) { document.setIn(['lint', 'maximumNameLength'], max); changed = true; }
+    }
+    if (enabled.includes('feature-filename')) {
+      const currentNormalization = current.lint?.filenameNormalization ?? 'kebab-case';
+      const value = answer(await p.select({ message: 'Feature title and filename normalization', initialValue: currentNormalization,
+        options: [{ value: 'kebab-case', label: 'Lowercase with hyphens' }, { value: 'snake_case', label: 'Lowercase with underscores' }, { value: 'exact', label: 'Exact match' }],
+      }));
+      if (value !== currentNormalization) { document.setIn(['lint', 'filenameNormalization'], value); changed = true; }
     }
     if (enabled.includes('minimum-examples')) {
       const currentMinimum = current.lint?.minimumExampleRows ?? 2;
