@@ -92,6 +92,13 @@ Given('the lint setting {string} contains {string}', function (setting, value) {
   writeFileSync(file, stringify(config));
 });
 
+Given('curly double quotation marks are disallowed', function () {
+  const file = join(this.dir, 'cuke.yml');
+  const config = parse(readFileSync(file, 'utf8'));
+  config.lint.quotation = { disallowed: [{ start: '“', end: '”' }] };
+  writeFileSync(file, stringify(config));
+});
+
 Then('lint reports no diagnostics', function () {
   assert.equal(this.result.status, 0, this.result.stderr);
   assert.deepEqual(JSON.parse(this.result.stdout).diagnostics, []);

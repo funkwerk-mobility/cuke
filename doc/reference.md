@@ -85,6 +85,8 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
 | `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
 | `empty-scenario` | error | Report a scenario or outline without steps. An unusually indented next scenario may be identified as possible prose. |
+| `quotation-style` | off | Flag configured disallowed quotation pairs and suggest the expected pair. |
+| `step-period` | off | Flag a trailing period in step text. |
 | `spelling-option` | warning | Check Cuke spelling tags and their values. When spelling also runs, its error is reported instead. |
 | `duplicate-tag` | off | Flag repeated identical tags on the same element. |
 | `superfluous-tag` | off | Flag a tag already inherited from a Feature, Rule or Scenario. |
@@ -128,6 +130,20 @@ lint:
 ```
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
+
+Configure quotation pairs in YAML; they are literal, nonempty strings. Matched pairs are checked in titles, descriptions, steps, table cells and docstrings; tags and comments are excluded. Each pair must occur within a single line. Escaped marks are ignored. The expected pair is used in the diagnostic and defaults to straight double quotes. An empty disallowed list (the default) reports nothing. In inherited configurations, `disallowed` replaces the previous list, while `expected` can be overridden independently.
+
+```yaml
+lint:
+  rules:
+    quotation-style: warning
+    step-period: error
+  quotation:
+    disallowed:
+      - { start: '“', end: '”' }
+      - { start: '„', end: '“' }
+    expected: { start: '"', end: '"' }
+```
 
 Tag checks apply to Feature, Rule, Scenario and Examples tags. `restrictedTags` and `obsoleteTags` are lists of exact tag names including `@`; inherited configuration lists are replaced when overridden. Enable the corresponding rule separately, for example:
 

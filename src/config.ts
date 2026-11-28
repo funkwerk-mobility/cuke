@@ -52,7 +52,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'quotation'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
@@ -63,6 +63,15 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         if (settings.minimumExampleRows !== undefined && (typeof settings.minimumExampleRows !== 'number' || !Number.isSafeInteger(settings.minimumExampleRows) || settings.minimumExampleRows < 1)) throw new Error(`${file}: lint.minimumExampleRows must be a positive integer`);
         if (settings.nameCapitalization !== undefined && !['upper', 'lower'].includes(String(settings.nameCapitalization))) throw new Error(`${file}: invalid lint.nameCapitalization`);
         if (settings.filenameNormalization !== undefined && !['exact', 'kebab-case', 'snake_case'].includes(String(settings.filenameNormalization))) throw new Error(`${file}: invalid lint.filenameNormalization`);
+        if (settings.quotation !== undefined) {
+          const quotation = settings.quotation;
+          if (!quotation || typeof quotation !== 'object' || Array.isArray(quotation)) throw new Error(`${file}: lint.quotation must be a mapping`);
+          const value = quotation as Record<string, unknown>;
+          if (Object.keys(value).some(key => !['disallowed', 'expected'].includes(key))) throw new Error(`${file}: unknown lint.quotation setting`);
+          const validPair = (pair: unknown) => !!pair && typeof pair === 'object' && !Array.isArray(pair) && Object.keys(pair).every(key => ['start', 'end'].includes(key)) && typeof (pair as Record<string, unknown>).start === 'string' && !!(pair as Record<string, unknown>).start && typeof (pair as Record<string, unknown>).end === 'string' && !!(pair as Record<string, unknown>).end;
+          if (value.expected !== undefined && !validPair(value.expected)) throw new Error(`${file}: lint.quotation.expected must have nonempty start and end strings`);
+          if (value.disallowed !== undefined && (!Array.isArray(value.disallowed) || value.disallowed.some(pair => !validPair(pair)))) throw new Error(`${file}: lint.quotation.disallowed must be a list of quote pairs`);
+        }
         for (const key of ['restrictedTags', 'obsoleteTags']) {
           const tags = settings[key];
           if (tags !== undefined && (!Array.isArray(tags) || tags.some(tag => typeof tag !== 'string' || !tag.startsWith('@')))) throw new Error(`${file}: lint.${key} must be a list of tags starting with @`);
@@ -93,7 +102,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
       }
       const inherited: Configuration = config.extends === undefined ? { checks: ['spell'] } : load(resolve(dirname(file), config.extends as string));
       return {
-        lint: { ...inherited.lint, ...(config.lint as LintConfig | undefined), rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions, minimumExampleRows: (config.lint as LintConfig | undefined)?.minimumExampleRows ?? inherited.lint?.minimumExampleRows },
+        lint: { ...inherited.lint, ...(config.lint as LintConfig | undefined), quotation: { ...inherited.lint?.quotation, ...(config.lint as LintConfig | undefined)?.quotation }, rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions, minimumExampleRows: (config.lint as LintConfig | undefined)?.minimumExampleRows ?? inherited.lint?.minimumExampleRows },
         checks: config.checks === undefined ? inherited.checks : checks(config.checks, file),
         dictionary: config.dictionary === undefined ? inherited.dictionary : resolve(dirname(file), config.dictionary as string),
         spell: mergeSpelling(inherited.spell, config.spell === undefined ? undefined : parseSpelling(config.spell, file)),
