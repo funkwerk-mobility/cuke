@@ -38,7 +38,7 @@ checks:
   - spell
 ```
 
-`extends` is optional and resolved relative to the file that declares it. A `checks` list replaces the inherited list; an empty list disables all optional checks. Parsing still runs for every selected file. Without a configuration, spelling is enabled. The available checks are `spell` and `format`.
+`extends` is optional and resolved relative to the file that declares it. A `checks` list replaces the inherited list; an empty list disables all optional checks. Parsing still runs for every selected file. Without a configuration, spelling is enabled. The available checks are `spell`, `format`, and `lint`.
 
 Use `cuke check --config project/cuke.yml --only spell features/` to override the configured list for one run. Command-line paths are relative to the working directory. `--only` accepts a comma-separated list or may be repeated. Invalid configurations, unsupported check names and missing option values cause an error.
 
@@ -163,3 +163,28 @@ When no Cuke configuration is selected, formatting reads `.prettierrc.yml` in th
 Prose is wrapped to `printWidth`, and tags wrap at that width when kept together. `tabWidth` controls spaces per level, or the display width of a tab when `useTabs` is true. Whitespace in docstrings, quoted text, and table padding is preserved. Fixing repeated spaces in step text can change which step definition matches.
 
 *This project was developed by humans with the assistance of AI tools, including OpenAI Codex.*
+
+## Lint
+
+Enable lint with `checks: [lint]` or run `cuke check --only lint features/`. Lint reuses the parsed feature and checks scenarios inside Rules as well as those directly under a Feature. These are the default rules:
+
+| Rule | Default | Behavior |
+| --- | --- | --- |
+| `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
+| `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
+| `empty-scenario` | error | Report a scenario or outline without steps. |
+
+Configure individual severities as `off`, `warning`, or `error`. Additional comment exceptions are regular expressions matched against the comment, including its `#` and excluding leading whitespace:
+
+```yaml
+checks: [spell, lint, format]
+lint:
+  rules:
+    comment: warning
+    unterminated-quote: error
+    empty-scenario: error
+  commentExceptions:
+    - '^# TODO:'
+```
+
+Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.

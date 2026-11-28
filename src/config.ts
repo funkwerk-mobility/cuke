@@ -3,17 +3,18 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { mergeSpelling, parseSpelling, type SpellConfig } from './policies.js';
 
+import type { LintConfig } from './lint.js';
 import type { TagLayout } from './format.js';
 
-export type Check = 'spell' | 'format';
-export type Configuration = { checks: Check[]; dictionary?: string; spell?: SpellConfig; diagnosticLimit?: number; stepTableHeader?: boolean; tagLayout?: TagLayout; printWidth?: number; tabWidth?: number; useTabs?: boolean };
+export type Check = 'spell' | 'format' | 'lint';
+export type Configuration = { checks: Check[]; lint?: LintConfig; dictionary?: string; spell?: SpellConfig; diagnosticLimit?: number; stepTableHeader?: boolean; tagLayout?: TagLayout; printWidth?: number; tabWidth?: number; useTabs?: boolean };
 
 function checks(value: unknown, source: string): Check[] {
   if (!Array.isArray(value) || value.some(item => typeof item !== 'string')) {
     throw new Error(`${source}: checks must be a list of check names`);
   }
   for (const name of value) {
-    if (name !== 'spell' && name !== 'format') throw new Error(`${source}: unknown or unavailable check: ${name}`);
+    if (name !== 'spell' && name !== 'format' && name !== 'lint') throw new Error(`${source}: unknown or unavailable check: ${name}`);
   }
   return value as Check[];
 }
@@ -39,13 +40,30 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
       if (typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${file}: configuration must be a mapping`);
       const config = parsed as Record<string, unknown>;
       for (const key of Object.keys(config)) {
-        if (key !== 'checks' && key !== 'extends' && key !== 'dictionary' && key !== 'spell' && key !== 'diagnostics' && key !== 'tables' && key !== 'format') throw new Error(`${file}: unknown setting: ${key}`);
+        if (key !== 'checks' && key !== 'extends' && key !== 'dictionary' && key !== 'spell' && key !== 'diagnostics' && key !== 'tables' && key !== 'format' && key !== 'lint') throw new Error(`${file}: unknown setting: ${key}`);
       }
       if (config.extends !== undefined && (typeof config.extends !== 'string' || !config.extends)) {
         throw new Error(`${file}: extends must be a path`);
       }
       if (config.dictionary !== undefined && (typeof config.dictionary !== 'string' || !config.dictionary)) {
         throw new Error(`${file}: dictionary must be a path`);
+      }
+      if (config.lint !== undefined) {
+        const lint = config.lint;
+        if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
+        const settings = lint as Record<string, unknown>;
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        if (settings.rules !== undefined) {
+          if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
+          for (const [rule, severity] of Object.entries(settings.rules)) {
+            if (!['comment', 'unterminated-quote', 'empty-scenario'].includes(rule)) throw new Error(`${file}: unknown lint rule: ${rule}`);
+            if (!['off', 'warning', 'error'].includes(String(severity))) throw new Error(`${file}: invalid severity for lint rule ${rule}`);
+          }
+        }
+        if (settings.commentExceptions !== undefined) {
+          if (!Array.isArray(settings.commentExceptions) || settings.commentExceptions.some(pattern => typeof pattern !== 'string')) throw new Error(`${file}: lint.commentExceptions must be a list of regular expressions`);
+          try { for (const pattern of settings.commentExceptions) new RegExp(pattern, 'u'); } catch { throw new Error(`${file}: invalid lint.commentExceptions regular expression`); }
+        }
       }
       if (config.format !== undefined) {
         const format = config.format;
@@ -68,6 +86,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
       }
       const inherited: Configuration = config.extends === undefined ? { checks: ['spell'] } : load(resolve(dirname(file), config.extends as string));
       return {
+        lint: { rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions },
         checks: config.checks === undefined ? inherited.checks : checks(config.checks, file),
         dictionary: config.dictionary === undefined ? inherited.dictionary : resolve(dirname(file), config.dictionary as string),
         spell: mergeSpelling(inherited.spell, config.spell === undefined ? undefined : parseSpelling(config.spell, file)),
