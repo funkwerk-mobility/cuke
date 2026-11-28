@@ -86,6 +86,14 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
 | `empty-scenario` | error | Report a scenario or outline without steps. An unusually indented next scenario may be identified as possible prose. |
 | `keyword-in-prose` | warning | Flag active-language Gherkin keywords at the start of parsed description lines. |
+| `step-flow` | off | Require Given, When and Then phases to appear in order. |
+| `initial-conjunction` | off | Require a step sequence to begin with an explicit Given, When or Then. |
+| `missing-when` | off | Require an explicit When in each nonempty scenario. |
+| `missing-then` | off | Require an explicit Then in each nonempty scenario. |
+| `single-when` | off | Flag consecutive When steps, including conjunctions following When. |
+| `use-conjunction` | off | Require a conjunction between consecutive steps of the same kind. |
+| `background-given` | off | Require Background steps to be Given steps or their conjunctions. |
+| `use-background` | off | Flag Given prefixes shared by all sibling scenarios or repeated from an applicable Background. |
 
 Configure individual severities as `off`, `warning`, or `error`. Additional comment exceptions are regular expressions matched against the comment, including its `#` and excluding leading whitespace:
 
@@ -100,6 +108,8 @@ lint:
   commentExceptions:
     - '^# TODO:'
 ```
+
+The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
 
 Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.
 

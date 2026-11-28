@@ -8,6 +8,14 @@ export const lintRules = {
   'unterminated-quote': { label: 'Unterminated double quotes', defaultSeverity: 'error' },
   'empty-scenario': { label: 'Empty scenarios', defaultSeverity: 'error' },
   'keyword-in-prose': { label: 'Keywords in prose', defaultSeverity: 'warning' },
+  'step-flow': { label: 'Given–When–Then order', defaultSeverity: 'off' },
+  'initial-conjunction': { label: 'Initial conjunctions', defaultSeverity: 'off' },
+  'missing-when': { label: 'Missing When steps', defaultSeverity: 'off' },
+  'missing-then': { label: 'Missing Then steps', defaultSeverity: 'off' },
+  'single-when': { label: 'Consecutive When steps', defaultSeverity: 'off' },
+  'use-conjunction': { label: 'Conjunctions between steps of the same kind', defaultSeverity: 'off' },
+  'background-given': { label: 'Only Given steps in Backgrounds', defaultSeverity: 'off' },
+  'use-background': { label: 'Repeated Given chains', defaultSeverity: 'off' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
 export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[] };
@@ -85,8 +93,81 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       if (keyword) reporter.report({ path, line: part.line, column: part.text.length - text.length + 1, rule: 'keyword-in-prose', severity: proseSeverity, message: `Gherkin keyword ${keyword.trim()} at the start of prose` });
     }
   }
+  type Step = import('@cucumber/messages').Step;
+  type Phase = 'given' | 'when' | 'then';
+  function kind(step: Step): Phase | 'conjunction' {
+    const keyword = step.keyword;
+    if (dialect?.and.includes(keyword) || dialect?.but.includes(keyword) || keyword.trim() === '*') return 'conjunction';
+    if (dialect?.given.includes(keyword)) return 'given';
+    if (dialect?.when.includes(keyword)) return 'when';
+    if (dialect?.then.includes(keyword)) return 'then';
+    return 'conjunction';
+  }
+  function report(rule: LintRule, location: { line: number; column?: number }, message: string): void {
+    const level = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
+    if (level !== 'off') reporter.report({ path, ...location, rule, severity: level, message });
+  }
+  function checkSteps(steps: readonly Step[], isBackground: boolean): void {
+    let phase: Phase | undefined;
+    let highest = -1;
+    let previous: Phase | undefined;
+    let hasWhen = false;
+    let hasThen = false;
+    for (const step of steps) {
+      const current = kind(step);
+      if (current === 'conjunction') {
+        if (!phase) report('initial-conjunction', step.location, 'Start with Given, When or Then');
+      } else {
+        if (previous === current) report('use-conjunction', step.location, 'Use a conjunction between steps of the same kind');
+        phase = current;
+        if (current === 'when') hasWhen = true;
+        if (current === 'then') hasThen = true;
+        const order = ['given', 'when', 'then'].indexOf(current);
+        if (!isBackground && order < highest) report('step-flow', step.location, 'Step is out of Given–When–Then order');
+        highest = Math.max(highest, order);
+      }
+      if (isBackground && phase !== 'given') report('background-given', step.location, 'Backgrounds may only contain Given steps');
+      if (!isBackground && phase === 'when' && previous === 'when') report('single-when', step.location, 'Use a single When step');
+      previous = phase;
+    }
+    if (!isBackground && steps.length) {
+      if (!hasWhen) report('missing-when', steps[0].location, 'Scenario has no explicit When step');
+      if (!hasThen) report('missing-then', steps[0].location, 'Scenario has no explicit Then step');
+    }
+  }
+  function givenChain(steps: readonly Step[]): Step[] {
+    const chain: Step[] = [];
+    for (const step of steps) {
+      const current = kind(step);
+      if (current !== 'given' && !(current === 'conjunction' && chain.length)) break;
+      if (/<[^<>]+>/u.test(identity(step))) break;
+      chain.push(step);
+    }
+    return chain;
+  }
+  function identity(step: Step): string {
+    return JSON.stringify([step.text, step.dataTable?.rows.map(row => row.cells.map(cell => cell.value)), step.docString && [step.docString.mediaType, step.docString.content]]);
+  }
+  function compareChains(scenarios: readonly import('@cucumber/messages').Scenario[], backgrounds: readonly import('@cucumber/messages').Background[]): void {
+    const chains = scenarios.map(item => givenChain(item.steps));
+    const inherited = backgrounds.map(item => givenChain(item.steps));
+    for (const chain of chains) for (const background of inherited) {
+      for (let i = 0; i < Math.min(chain.length, background.length) && identity(chain[i]) === identity(background[i]); i++) {
+        report('use-background', chain[i].location, 'Given step is already in a Background');
+      }
+    }
+    if (chains.length < 2) return;
+    for (let i = 0; chains.every(chain => i < chain.length && identity(chain[i]) === identity(chains[0][i])); i++) {
+      for (const chain of chains) {
+        if (!inherited.some(background => background.length > i && chain.slice(0, i + 1).every((step, index) => identity(step) === identity(background[index])))) {
+          report('use-background', chain[i].location, 'Given step is shared by all scenarios; consider a Background');
+        }
+      }
+    }
+  }
   function scenario(node: import('@cucumber/messages').Scenario, next?: import('@cucumber/messages').Scenario): void {
     description(node);
+    checkSteps(node.steps, false);
     const emptySeverity = config?.rules?.['empty-scenario'] ?? lintRules['empty-scenario'].defaultSeverity;
     if (!node.steps.length && emptySeverity !== 'off') {
       const hint = next && (next.location.column ?? 1) > (node.location.column ?? 1) ? `; line ${next.location.line}: ${next.keyword} may be prose` : '';
@@ -97,11 +178,17 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   }
   function background(node: import('@cucumber/messages').Background): void {
     description(node);
+    checkSteps(node.steps, true);
     for (const step of node.steps) checkQuotes([{ text: lines[step.location.line - 1] ?? '', line: step.location.line }]);
   }
   const feature = document.feature;
   if (!feature) return;
   description(feature);
+  const featureBackgrounds = feature.children.flatMap(child => child.background ? [child.background] : []);
+  compareChains(feature.children.flatMap(child => child.scenario ? [child.scenario] : []), featureBackgrounds);
+  for (const child of feature.children) if (child.rule) {
+    compareChains(child.rule.children.flatMap(nested => nested.scenario ? [nested.scenario] : []), [...featureBackgrounds, ...child.rule.children.flatMap(nested => nested.background ? [nested.background] : [])]);
+  }
   for (const [index, child] of feature.children.entries()) {
     if (child.background) background(child.background);
     if (child.scenario) scenario(child.scenario, feature.children[index + 1]?.scenario);
