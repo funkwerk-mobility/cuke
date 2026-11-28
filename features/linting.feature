@@ -515,3 +515,71 @@ Feature: Lint a feature file
       | line | severity | rule               |
       | 4    | warning  | restricted-pattern |
       | 5    | warning  | restricted-pattern |
+
+  Scenario: Report a feature without scenarios
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+      """
+    And the lint rule "empty-feature" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule          |
+      | 1    | error    | empty-feature |
+
+  Scenario: Report an empty Background
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Background:
+        Scenario: Eating
+          Given there are cucumbers
+      """
+    And the lint rule "empty-background" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule             |
+      | 2    | error    | empty-background |
+
+  Scenario: Report a Background used by one scenario
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Background:
+          Given there are cucumbers
+        Scenario: Eating
+          When I eat a cucumber
+      """
+    And the lint rule "background-only-scenario" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule                     |
+      | 2    | error    | background-only-scenario |
+
+  Scenario: Report too many scenario steps
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given cucumber 1
+          And cucumber 2
+          And cucumber 3
+          And cucumber 4
+          And cucumber 5
+          And cucumber 6
+          And cucumber 7
+          And cucumber 8
+          And cucumber 9
+          And cucumber 10
+          And cucumber 11
+          And cucumber 12
+          And cucumber 13
+          And cucumber 14
+          And cucumber 15
+          And cucumber 16
+      """
+    And the lint rule "scenario-size" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule          |
+      | 2    | error    | scenario-size |

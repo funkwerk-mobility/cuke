@@ -84,6 +84,10 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | --- | --- | --- |
 | `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
 | `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
+| `empty-feature` | off | Report feature files without scenarios, including scenarios nested in Rules. |
+| `empty-background` | off | Report Backgrounds without steps. |
+| `background-only-scenario` | off | Report a Background that applies to exactly one scenario, counting scenarios in Rules for a Feature Background. |
+| `scenario-size` | off | Report scenarios or Backgrounds exceeding their configured step limits. |
 | `empty-scenario` | error | Report a scenario or outline without steps. An unusually indented next scenario may be identified as possible prose. |
 | `restricted-pattern` | warning | Check configured regular expressions in selected text regions. |
 | `quotation-style` | off | Flag configured disallowed quotation pairs and suggest the expected pair. |
@@ -131,6 +135,8 @@ lint:
 ```
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
+
+The `scenario-size` rule counts a Scenario or Background’s own steps; it does not add inherited Background steps or count table rows. Set `lint.maxScenarioSteps` and `lint.maxBackgroundSteps` to positive integers (both default to 15). JSON size diagnostics include `subject` (`scenario` or `background`), `count`, and `limit`.
 
 Configure restricted patterns in YAML. Each entry has a JavaScript Unicode regular expression in `pattern`, a nonempty `regions` list (`title`, `prose`, `step`, `table`, or `docstring`), and optional `severity` (`off`, `warning`, or `error`). The rule severity is the default for entries without their own severity; setting the rule to `off` disables all patterns. With no configured patterns nothing is reported. `stepKinds` optionally restricts matches in steps and their tables and docstrings to `given`, `when`, or `then`; And, But and `*` inherit the preceding step's kind, and an initial conjunction has no kind. Kinds are recognized in the feature language. If a pattern also targets titles or prose, `stepKinds` does not restrict those regions. Examples tables have no step kind.
 

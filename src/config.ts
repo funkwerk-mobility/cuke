@@ -53,13 +53,17 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'quotation', 'patterns'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'maxScenarioSteps', 'maxBackgroundSteps', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'quotation', 'patterns'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
             if (!Object.hasOwn(lintRules, rule)) throw new Error(`${file}: unknown lint rule: ${rule}`);
             if (!['off', 'warning', 'error'].includes(String(severity))) throw new Error(`${file}: invalid severity for lint rule ${rule}`);
           }
+        }
+        for (const key of ['maxScenarioSteps', 'maxBackgroundSteps']) {
+          const value = settings[key];
+          if (value !== undefined && (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 1)) throw new Error(`${file}: lint.${key} must be a positive integer`);
         }
         if (settings.minimumExampleRows !== undefined && (typeof settings.minimumExampleRows !== 'number' || !Number.isSafeInteger(settings.minimumExampleRows) || settings.minimumExampleRows < 1)) throw new Error(`${file}: lint.minimumExampleRows must be a positive integer`);
         if (settings.nameCapitalization !== undefined && !['upper', 'lower'].includes(String(settings.nameCapitalization))) throw new Error(`${file}: invalid lint.nameCapitalization`);

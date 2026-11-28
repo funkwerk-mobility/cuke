@@ -471,3 +471,88 @@ test('accepts valid names using inherited and overridden conventions', () => {
   assert.strictEqual(result.status, 0, result.stderr);
   assert.deepEqual(JSON.parse(result.stdout).diagnostics, []);
 });
+
+test('reports structural issues in features and nested Rules', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    lint:
+      maxScenarioSteps: 2
+      maxBackgroundSteps: 1
+      rules:
+        empty-feature: error
+        empty-background: warning
+        background-only-scenario: error
+        scenario-size: error
+  `);
+  writeFileSync(join(dir, 'empty.feature'), '');
+  writeFileSync(join(dir, 'no-scenarios.feature'), 'Feature: Empty\n');
+  writeFileSync(join(dir, 'nested.feature'), outdent`
+    Feature: Example
+      Background:
+        Given a setup
+        And another setup
+      Rule: Group
+        Background:
+        Scenario: Empty
+        Scenario: Long
+          Given one
+          When two
+          Then three
+      Rule: Other
+        Background:
+          Given a setup
+        Scenario: Only one
+          Given a step
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'empty.feature', 'no-scenarios.feature', 'nested.feature');
+  assert.strictEqual(result.status, 1, result.stderr);
+  const findings = JSON.parse(result.stdout).diagnostics.map(({ path, line, rule }) => ({ path, line, rule }));
+  const sizes = JSON.parse(result.stdout).diagnostics.filter(item => item.rule === 'scenario-size');
+  assert.deepEqual(sizes.map(({ subject, count, limit }) => ({ subject, count, limit })), [
+    { subject: 'background', count: 2, limit: 1 }, { subject: 'scenario', count: 3, limit: 2 },
+  ]);
+  assert.deepEqual(findings, [
+    { path: 'empty.feature', line: 1, rule: 'empty-feature' },
+    { path: 'no-scenarios.feature', line: 1, rule: 'empty-feature' },
+    { path: 'nested.feature', line: 2, rule: 'scenario-size' },
+    { path: 'nested.feature', line: 6, rule: 'empty-background' },
+    { path: 'nested.feature', line: 7, rule: 'empty-scenario' },
+    { path: 'nested.feature', line: 8, rule: 'scenario-size' },
+    { path: 'nested.feature', line: 13, rule: 'background-only-scenario' },
+  ]);
+});
+
+test('structural limits are inherited, configurable, and accept boundary values', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'base.yml'), outdent`
+    lint:
+      maxScenarioSteps: 1
+      maxBackgroundSteps: 1
+      rules:
+        empty-feature: error
+        empty-background: error
+        background-only-scenario: error
+        scenario-size: error
+  `);
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    extends: base.yml
+    lint:
+      maxScenarioSteps: 2
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: Example
+      Background:
+        Given setup
+      Rule: One
+        Scenario: First
+          When something happens
+          Then a result
+        Scenario: Second
+          Given a step
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics, []);
+  writeFileSync(join(dir, 'cuke.yml'), 'lint:\n  maxScenarioSteps: 0\n');
+  assert.match(run(dir, 'lint', '--config', 'cuke.yml', 'test.feature').stderr, /maxScenarioSteps must be a positive integer/);
+});

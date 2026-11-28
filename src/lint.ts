@@ -9,6 +9,10 @@ export type Severity = 'off' | 'warning' | 'error';
 export const lintRules = {
   comment: { label: 'Comments', defaultSeverity: 'warning' },
   'unterminated-quote': { label: 'Unterminated double quotes', defaultSeverity: 'error' },
+  'empty-feature': { label: 'Features without scenarios', defaultSeverity: 'off' },
+  'empty-background': { label: 'Empty Backgrounds', defaultSeverity: 'off' },
+  'background-only-scenario': { label: 'Backgrounds used by only one scenario', defaultSeverity: 'off' },
+  'scenario-size': { label: 'Too many steps in scenarios or Backgrounds', defaultSeverity: 'off' },
   'empty-scenario': { label: 'Empty scenarios', defaultSeverity: 'error' },
   'keyword-in-prose': { label: 'Keywords in prose', defaultSeverity: 'warning' },
   'step-flow': { label: 'Given–When–Then order', defaultSeverity: 'off' },
@@ -41,7 +45,7 @@ export const lintRules = {
   'spelling-option': { label: 'Invalid spelling tags', defaultSeverity: 'warning' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; restrictedTags?: string[]; obsoleteTags?: string[]; patterns?: RestrictedPattern[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; maxScenarioSteps?: number; maxBackgroundSteps?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; restrictedTags?: string[]; obsoleteTags?: string[]; patterns?: RestrictedPattern[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig, spellEnabled = false): void {
   const tagSeverity = config?.rules?.['spelling-option'] ?? lintRules['spelling-option'].defaultSeverity;
@@ -197,9 +201,9 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (dialect?.then.includes(keyword)) return 'then';
     return 'conjunction';
   }
-  function report(rule: LintRule, location: { line: number; column?: number }, message: string): void {
+  function report(rule: LintRule, location: { line: number; column?: number }, message: string, details?: { subject: 'scenario' | 'background'; count: number; limit: number }): void {
     const level = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
-    if (level !== 'off') reporter.report({ category: 'lint', path, ...location, rule, severity: level, message });
+    if (level !== 'off') reporter.report({ category: 'lint', path, ...location, rule, severity: level, message, ...details });
   }
   function patternText(region: PatternRegion, text: string, line: number, column: number, stepKind?: StepKind, quotedAtStart = false): boolean {
     return checkPatterns(config?.patterns ?? [], region, text, path, line, column, reporter, config?.rules?.['restricted-pattern'] ?? lintRules['restricted-pattern'].defaultSeverity, stepKind, quotedAtStart);
@@ -356,6 +360,8 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     else if (scenarioNames.has(name)) report('duplicate-scenario-name', node.location, `Duplicate Scenario name: ${name}`);
     if (name) scenarioNames.add(name);
     checkSteps(node.steps, false);
+    const limit = config?.maxScenarioSteps ?? 15;
+    if (node.steps.length > limit) report('scenario-size', node.location, `Scenario has ${node.steps.length} steps; maximum is ${limit}`, { subject: 'scenario', count: node.steps.length, limit });
     const emptySeverity = config?.rules?.['empty-scenario'] ?? lintRules['empty-scenario'].defaultSeverity;
     if (!node.steps.length && emptySeverity !== 'off') {
       const hint = next && (next.location.column ?? 1) > (node.location.column ?? 1) ? `; line ${next.location.line}: ${next.keyword} may be prose` : '';
@@ -385,14 +391,19 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       if (!example.tableHeader || !example.tableBody.length) report('examples-table', example.location, 'Examples table needs a header and at least one body row');
     }
   }
-  function background(node: import('@cucumber/messages').Background): void {
+  function background(node: import('@cucumber/messages').Background, scenarioCount: number): void {
+    if (scenarioCount === 1) report('background-only-scenario', node.location, 'Background applies to only one scenario');
     description(node);
     quotationTitle(node);
     checkSteps(node.steps, true);
+    if (!node.steps.length) report('empty-background', node.location, 'Background has no steps');
+    const limit = config?.maxBackgroundSteps ?? 15;
+    if (node.steps.length > limit) report('scenario-size', node.location, `Background has ${node.steps.length} steps; maximum is ${limit}`, { subject: 'background', count: node.steps.length, limit });
     for (const step of node.steps) checkQuotes([{ text: lines[step.location.line - 1] ?? '', line: step.location.line }]);
   }
   const feature = document.feature;
-  if (!feature) return;
+  if (!feature) { report('empty-feature', { line: 1, column: 1 }, 'Feature file has no scenarios'); return; }
+  if (!feature.children.some(child => child.scenario || child.rule?.children.some(nested => nested.scenario))) report('empty-feature', feature.location, 'Feature has no scenarios');
   checkName(feature);
   quotationTitle(feature);
   if (feature.name.trim()) {
@@ -410,13 +421,13 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     compareChains(child.rule.children.flatMap(nested => nested.scenario ? [nested.scenario] : []), [...featureBackgrounds, ...child.rule.children.flatMap(nested => nested.background ? [nested.background] : [])]);
   }
   for (const [index, child] of feature.children.entries()) {
-    if (child.background) background(child.background);
+    if (child.background) background(child.background, feature.children.reduce((count, item) => count + (item.scenario ? 1 : item.rule?.children.filter(nested => nested.scenario).length ?? 0), 0));
     if (child.scenario) scenario(child.scenario, feature.children[index + 1]?.scenario);
     if (child.rule) {
       description(child.rule);
       quotationTitle(child.rule);
       for (const [index, nested] of child.rule.children.entries()) {
-        if (nested.background) background(nested.background);
+        if (nested.background) background(nested.background, child.rule.children.filter(item => item.scenario).length);
         if (nested.scenario) scenario(nested.scenario, child.rule.children[index + 1]?.scenario);
       }
     }
