@@ -44,6 +44,8 @@ spell:
 lint:
   # Each rule accepts off, warning, or error.
   rules:
+    quotation-style: error
+    step-period: error
     spelling-option: warning
     duplicate-tag: error
     superfluous-tag: error
@@ -80,4 +82,9 @@ lint:
   minimumExampleRows: 2
   # restrictedTags: ['@blocked']
   # obsoleteTags: ['@old']
+  quotation:
+    disallowed:
+      - { start: '“', end: '”' }
+      - { start: '„', end: '“' }
+    expected: { start: '"', end: '"' }
   # commentExceptions: ['^# TODO:']

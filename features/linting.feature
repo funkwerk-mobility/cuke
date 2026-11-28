@@ -471,3 +471,30 @@ Feature: Lint a feature file
     Then lint reports:
       | line | severity | rule         |
       | 1    | warning  | obsolete-tag |
+
+  Scenario: Disallow a quotation style
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given “fresh” cucumbers
+      """
+    And the lint rule "quotation-style" is set to "error"
+    And curly double quotation marks are disallowed
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule            |
+      | 3    | error    | quotation-style |
+
+  Scenario: Disallow a period at the end of a step
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers.
+      """
+    And the lint rule "step-period" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule        |
+      | 3    | error    | step-period |
