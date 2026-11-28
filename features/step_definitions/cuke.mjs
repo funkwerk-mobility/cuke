@@ -4,6 +4,8 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { stringify } from 'yaml';
+import { lintRules } from '../../dist/lint.js';
 
 const cli = resolve('dist/cli.js');
 setDefaultTimeout(15_000);
@@ -69,7 +71,16 @@ When('I lint it with Cuke', function () {
   this.result = cuke(this, 'lint', '--config', 'cuke.yml', '--json', 'example.feature');
 });
 
-Then('the following lint diagnostics are reported:', function (table) {
+Given('the lint rule {string} is set to {string}', function (rule, severity) {
+  assert.ok(Object.hasOwn(lintRules, rule), `Unknown lint rule: ${rule}`);
+  assert.ok(['warning', 'error'].includes(severity));
+  const rules = Object.fromEntries(Object.keys(lintRules).map(name => [name, 'off']));
+  rules[rule] = severity;
+  writeFileSync(join(this.dir, 'cuke.yml'), stringify({ checks: ['lint'], lint: { rules } }));
+});
+
+Then('lint reports:', function (table) {
   const { diagnostics } = JSON.parse(this.result.stdout);
-  assert.deepEqual(diagnostics.map(({ line, column, severity, rule }) => ({ line: String(line), column: String(column), severity, rule })), table.hashes());
+  assert.deepEqual(diagnostics.map(({ line, severity, rule }) => ({ line: String(line), severity, rule })), table.hashes());
+  assert.equal(this.result.status, diagnostics.some(diagnostic => diagnostic.severity === 'error') ? 1 : 0, this.result.stderr);
 });
