@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import { dialects } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
 import type { Reporter } from './diagnostics.js';
+import { checkPatterns, type RestrictedPattern, type PatternRegion, type StepKind } from './patterns.js';
 import { tagPolicy } from './spelling-tags.js';
 
 export type Severity = 'off' | 'warning' | 'error';
@@ -36,10 +37,11 @@ export const lintRules = {
   'homogeneous-tag': { label: 'Tags shared by all siblings', defaultSeverity: 'off' },
   'quotation-style': { label: 'Disallowed quotation styles', defaultSeverity: 'off' },
   'step-period': { label: 'Periods at the end of steps', defaultSeverity: 'off' },
+  'restricted-pattern': { label: 'Restricted language patterns', defaultSeverity: 'warning' },
   'spelling-option': { label: 'Invalid spelling tags', defaultSeverity: 'warning' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; restrictedTags?: string[]; obsoleteTags?: string[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; restrictedTags?: string[]; obsoleteTags?: string[]; patterns?: RestrictedPattern[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig, spellEnabled = false): void {
   const tagSeverity = config?.rules?.['spelling-option'] ?? lintRules['spelling-option'].defaultSeverity;
@@ -174,7 +176,11 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       index++;
     }
     checkQuotes(parts);
-    for (const part of parts) quotationText(part.text, part.line, 1);
+    let quoted = false;
+    for (const part of parts) {
+      quotationText(part.text, part.line, 1);
+      quoted = patternText('prose', part.text, part.line, 1, undefined, quoted);
+    }
     if (proseSeverity !== 'off') for (const part of parts) {
       const text = part.text.trimStart();
       const keyword = headers.find(value => text.startsWith(`${value}:`)) ?? steps.find(value => text.startsWith(value));
@@ -194,6 +200,9 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   function report(rule: LintRule, location: { line: number; column?: number }, message: string): void {
     const level = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
     if (level !== 'off') reporter.report({ category: 'lint', path, ...location, rule, severity: level, message });
+  }
+  function patternText(region: PatternRegion, text: string, line: number, column: number, stepKind?: StepKind, quotedAtStart = false): boolean {
+    return checkPatterns(config?.patterns ?? [], region, text, path, line, column, reporter, config?.rules?.['restricted-pattern'] ?? lintRules['restricted-pattern'].defaultSeverity, stepKind, quotedAtStart);
   }
   function quotationText(text: string, line: number, column: number): void {
     if ((config?.rules?.['quotation-style'] ?? lintRules['quotation-style'].defaultSeverity) === 'off') return;
@@ -229,22 +238,28 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   function quotationTitle(node: { name: string; location: { line: number } }): void {
     const text = lines[node.location.line - 1] ?? '';
     const offset = text.indexOf(node.name, text.indexOf(':') + 1);
-    if (node.name && offset >= 0) quotationText(node.name, node.location.line, Array.from(text.slice(0, offset)).length + 1);
+    if (node.name && offset >= 0) {
+      const column = Array.from(text.slice(0, offset)).length + 1;
+      quotationText(node.name, node.location.line, column);
+      patternText('title', node.name, node.location.line, column);
+    }
   }
-  function quotationStep(step: Step): void {
+  function quotationStep(step: Step, stepKind?: StepKind): void {
     const text = lines[step.location.line - 1] ?? '';
     const offset = text.indexOf(step.text, (step.location.column ?? 1) - 1);
     if (offset >= 0) quotationText(step.text, step.location.line, Array.from(text.slice(0, offset)).length + 1);
     if (step.docString?.content) {
       const start = step.docString.location.line;
+      let quoted = false;
       for (let offset = 0; offset < step.docString.content.split('\n').length; offset++) {
         const raw = lines[start + offset] ?? '';
         quotationText(raw, start + offset + 1, 1);
+        quoted = patternText('docstring', raw, start + offset + 1, 1, stepKind, quoted);
       }
     }
-    if (step.dataTable) for (const row of step.dataTable.rows) for (const cell of row.cells) quotationCell(cell);
+    if (step.dataTable) for (const row of step.dataTable.rows) for (const cell of row.cells) quotationCell(cell, stepKind);
   }
-  function quotationCell(cell: import('@cucumber/messages').TableCell): void {
+  function quotationCell(cell: import('@cucumber/messages').TableCell, stepKind?: StepKind): void {
     const text = lines[cell.location.line - 1] ?? '';
     const start = (cell.location.column ?? 1) - 1;
     let end = start;
@@ -253,7 +268,9 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       if (text[end] === '|') break;
       end++;
     }
-    quotationText(text.slice(start, end), cell.location.line, Array.from(text.slice(0, start)).length + 1);
+    const column = Array.from(text.slice(0, start)).length + 1;
+    quotationText(text.slice(start, end), cell.location.line, column);
+    patternText('table', text.slice(start, end), cell.location.line, column, stepKind);
   }
   function checkSteps(steps: readonly Step[], isBackground: boolean): void {
     let phase: Phase | undefined;
@@ -266,8 +283,12 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
         const text = lines[step.location.line - 1] ?? '';
         report('step-period', { line: step.location.line, column: Array.from(text.slice(0, text.trimEnd().length)).length }, 'Remove the period at the end of the step');
       }
-      quotationStep(step);
       const current = kind(step);
+      const effectiveKind = current === 'conjunction' ? phase : current;
+      quotationStep(step, effectiveKind);
+      const raw = lines[step.location.line - 1] ?? '';
+      const offset = raw.indexOf(step.text, (step.location.column ?? 1) - 1);
+      if (offset >= 0) patternText('step', step.text, step.location.line, Array.from(raw.slice(0, offset)).length + 1, effectiveKind);
       if (current === 'conjunction') {
         if (!phase) report('initial-conjunction', step.location, 'Start with Given, When or Then');
       } else {

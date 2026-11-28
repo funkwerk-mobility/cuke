@@ -99,6 +99,13 @@ Given('curly double quotation marks are disallowed', function () {
   writeFileSync(file, stringify(config));
 });
 
+Given('the word {string} is restricted in Then steps', function (word) {
+  const file = join(this.dir, 'cuke.yml');
+  const config = parse(readFileSync(file, 'utf8'));
+  config.lint.patterns = [{ pattern: `\\b${word}\\b`, regions: ['step'], stepKinds: ['then'] }];
+  writeFileSync(file, stringify(config));
+});
+
 Then('lint reports no diagnostics', function () {
   assert.equal(this.result.status, 0, this.result.stderr);
   assert.deepEqual(JSON.parse(this.result.stdout).diagnostics, []);

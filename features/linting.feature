@@ -498,3 +498,20 @@ Feature: Lint a feature file
     Then lint reports:
       | line | severity | rule        |
       | 3    | error    | step-period |
+
+  Scenario: Restrict a word in Then steps
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+          Then there should be 10 cucumbers
+          And there should be some left
+      """
+    And the lint rule "restricted-pattern" is set to "warning"
+    And the word "should" is restricted in Then steps
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule               |
+      | 4    | warning  | restricted-pattern |
+      | 5    | warning  | restricted-pattern |

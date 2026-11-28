@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { mergeSpelling, parseSpelling, type SpellConfig } from './policies.js';
 
+import { validatePatterns } from './patterns.js';
 import { lintRules, type LintConfig } from './lint.js';
 import type { TagLayout } from './format.js';
 
@@ -52,7 +53,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'quotation'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'quotation', 'patterns'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
@@ -63,6 +64,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         if (settings.minimumExampleRows !== undefined && (typeof settings.minimumExampleRows !== 'number' || !Number.isSafeInteger(settings.minimumExampleRows) || settings.minimumExampleRows < 1)) throw new Error(`${file}: lint.minimumExampleRows must be a positive integer`);
         if (settings.nameCapitalization !== undefined && !['upper', 'lower'].includes(String(settings.nameCapitalization))) throw new Error(`${file}: invalid lint.nameCapitalization`);
         if (settings.filenameNormalization !== undefined && !['exact', 'kebab-case', 'snake_case'].includes(String(settings.filenameNormalization))) throw new Error(`${file}: invalid lint.filenameNormalization`);
+        if (settings.patterns !== undefined) validatePatterns(settings.patterns, file);
         if (settings.quotation !== undefined) {
           const quotation = settings.quotation;
           if (!quotation || typeof quotation !== 'object' || Array.isArray(quotation)) throw new Error(`${file}: lint.quotation must be a mapping`);

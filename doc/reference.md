@@ -85,6 +85,7 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
 | `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
 | `empty-scenario` | error | Report a scenario or outline without steps. An unusually indented next scenario may be identified as possible prose. |
+| `restricted-pattern` | warning | Check configured regular expressions in selected text regions. |
 | `quotation-style` | off | Flag configured disallowed quotation pairs and suggest the expected pair. |
 | `step-period` | off | Flag a trailing period in step text. |
 | `spelling-option` | warning | Check Cuke spelling tags and their values. When spelling also runs, its error is reported instead. |
@@ -130,6 +131,26 @@ lint:
 ```
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
+
+Configure restricted patterns in YAML. Each entry has a JavaScript Unicode regular expression in `pattern`, a nonempty `regions` list (`title`, `prose`, `step`, `table`, or `docstring`), and optional `severity` (`off`, `warning`, or `error`). The rule severity is the default for entries without their own severity; setting the rule to `off` disables all patterns. With no configured patterns nothing is reported. `stepKinds` optionally restricts matches in steps and their tables and docstrings to `given`, `when`, or `then`; And, But and `*` inherit the preceding step's kind, and an initial conjunction has no kind. Kinds are recognized in the feature language. If a pattern also targets titles or prose, `stepKinds` does not restrict those regions. Examples tables have no step kind.
+
+By default, matching excludes double-quoted text, including spans across lines of prose or a docstring; `includeQuoted: true` includes it. Backslash-escaped double quotes do not change the quoted span. `ignoreCase: true` enables case-insensitive matching. Patterns operate on individual source lines and table cells. Tags and comments are excluded. Zero-width matches are reported at their position; quote exclusion uses the character at that position, or the preceding character at the end of a line. Each match reports its location and pattern; JSON also includes `pattern` and `match`. Matches indicate a configured convention, not whether a sentence is semantically correct. A child configuration replaces the inherited `patterns` list.
+
+```yaml
+lint:
+  rules:
+    restricted-pattern: warning
+  patterns:
+    - pattern: '\bshould\b'
+      regions: [step]
+      stepKinds: [then]
+      severity: error
+      includeQuoted: false
+      ignoreCase: true
+    - pattern: '`'
+      regions: [prose]
+      severity: warning
+```
 
 Configure quotation pairs in YAML; they are literal, nonempty strings. Matched pairs are checked in titles, descriptions, steps, table cells and docstrings; tags and comments are excluded. Each pair must occur within a single line. Escaped marks are ignored. The expected pair is used in the diagnostic and defaults to straight double quotes. An empty disallowed list (the default) reports nothing. In inherited configurations, `disallowed` replaces the previous list, while `expected` can be overridden independently.
 
