@@ -5,7 +5,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         # Explain the setup
         Scenario: Eat 5 out of 12
           Given there are 12 cucumbers
@@ -22,7 +22,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           Given there are "12 cucumbers
           When I eat 5 cucumbers
@@ -50,7 +50,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Feature: A game for two players
         Scenario: Eat 5 out of 12
           Given there are 12 cucumbers
@@ -67,7 +67,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           When there are 12 cucumbers
           Given I eat 5 cucumbers
@@ -83,7 +83,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           And there are 12 cucumbers
           When I eat 5 cucumbers
@@ -99,7 +99,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           Given there are 12 cucumbers
           And I eat 5 cucumbers
@@ -115,7 +115,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           Given there are 12 cucumbers
           When I eat 5 cucumbers
@@ -131,7 +131,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           Given there are 12 cucumbers
           When I eat 5 cucumbers
@@ -147,7 +147,7 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario: Eat 5 out of 12
           Given there are 12 cucumbers
           Given I eat 5 cucumbers
@@ -199,12 +199,12 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario Outline: Eating
           Given there are <start> cucumbers
           When I eat <eat> cucumbers
           Then I have <left> cucumbers
-
+      
           Examples:
             | start | eat | left |
             | 12    | 5   | 7    |
@@ -248,16 +248,16 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario Outline: Eating
           Given there are <start> cucumbers
           When I eat <eat> cucumbers
           Then I have <left> cucumbers
-
+      
           Examples: Amounts
             | start | eat | left |
             | 12    | 5   | 7    |
-
+      
       """
     And the lint rule "minimum-examples" is set to "error"
     When I lint it with Cuke
@@ -269,12 +269,12 @@ Feature: Lint a feature file
     Given a feature file containing:
       """
       Feature: Eating cucumbers
-
+      
         Scenario Outline: Eating
           Given there are <start> cucumbers
           When I eat <eat> cucumbers
           Then I have <left> cucumbers
-
+      
           Examples: Amounts
             | start | eat | spare |
             | 12    | 5   | 7    |
@@ -285,3 +285,97 @@ Feature: Lint a feature file
     Then lint reports:
       | line | severity | rule                    |
       | 9    | error    | unused-example-variable |
+
+  Scenario: Require a Feature name
+    Given a feature file containing:
+      """
+      Feature:
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "feature-name" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule         |
+      | 1    | error    | feature-name |
+
+  Scenario: Require a Scenario name
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario:
+          Given there are 12 cucumbers
+      """
+    And the lint rule "scenario-name" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule          |
+      | 2    | error    | scenario-name |
+
+  Scenario: Require a Feature description
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "feature-description" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule                |
+      | 1    | error    | feature-description |
+
+  Scenario: Report duplicate Scenario names
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+        Scenario: Eating
+          Given there are 20 cucumbers
+      """
+    And the lint rule "duplicate-scenario-name" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule                    |
+      | 4    | error    | duplicate-scenario-name |
+
+  Scenario: Require capitalized names
+    Given a feature file containing:
+      """
+      Feature: eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "name-capitalization" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule                |
+      | 1    | error    | name-capitalization |
+
+  Scenario: Require names of sufficient length
+    Given a feature file containing:
+      """
+      Feature: Eat
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "name-length" is set to "error"
+    And the minimum name length is 4
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule        |
+      | 1    | error    | name-length |
+
+  Scenario: Match the Feature name to the filename
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "feature-filename" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule             |
+      | 1    | error    | feature-filename |

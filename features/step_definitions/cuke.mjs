@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { lintRules } from '../../dist/lint.js';
 
 const cli = resolve('dist/cli.js');
@@ -77,6 +77,13 @@ Given('the lint rule {string} is set to {string}', function (rule, severity) {
   const rules = Object.fromEntries(Object.keys(lintRules).map(name => [name, 'off']));
   rules[rule] = severity;
   writeFileSync(join(this.dir, 'cuke.yml'), stringify({ checks: ['lint'], lint: { rules } }));
+});
+
+Given('the minimum name length is {int}', function (minimum) {
+  const file = join(this.dir, 'cuke.yml');
+  const config = parse(readFileSync(file, 'utf8'));
+  config.lint.minimumNameLength = minimum;
+  writeFileSync(file, stringify(config));
 });
 
 Then('lint reports:', function (table) {
