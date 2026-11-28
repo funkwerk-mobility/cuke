@@ -10,11 +10,11 @@ npm run build
 npm run test:features
 ```
 
-`npm test` also builds Cuke and runs both the Vitest suite and these Cucumber scenarios. CI separately checks the scenarios with Cuke using `node dist/cli.js check --config features/doc/cuke.yml features/`. The spelling and lint scenarios exclude their docstrings and step data tables from spelling because they contain deliberate mistakes and expected diagnostic words; those inputs are checked by the scenarios themselves.
+`npm test` also builds Cuke and runs both the Vitest suite and these Cucumber scenarios. CI separately checks the scenarios with Cuke using `node dist/cli.js check format spell features/`. The spelling and lint scenarios exclude their docstrings and step data tables from spelling because they contain deliberate mistakes and expected diagnostic words; those inputs are checked by the scenarios themselves.
 
 [Spelling](../spelling.feature) demonstrates US English specification text, German quoted content, tables and a docstring, a custom dictionary and a forbidden word. It expects two unknown words and one forbidden word.
 
-[Lint](../linting.feature) has one scenario for each lint rule. Each scenario presents its complete input feature, often adapted from the same cucumber-eating scenario or outline. Each scenario enables its rule and verifies the reported lines, severities and rule names.
+[Lint](../linting.feature) demonstrates each lint rule, including a passing Feature description. Each scenario presents its complete input feature, often adapted from the same cucumber-eating scenario or outline. Each scenario enables its rule and verifies the reported lines, severities and rule names.
 
 [Formatting](../formatting.feature) demonstrates indentation, spacing, blank lines and table alignment. It asserts the complete formatted feature and checks that it passes a subsequent formatting check.
 

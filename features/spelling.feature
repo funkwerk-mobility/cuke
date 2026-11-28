@@ -7,9 +7,9 @@ Feature: Check spelling in a feature file
       @spell.quotes=de @spell.tables=de @spell.docstrings=de
       @step-data-table-header=true
       Feature: Guess the word
-      
+
         The Maker makes a word for the Breaker to guess.
-      
+
         Scenario Outline: Breaker joins a game
           Given the Maker in Cukeland has started a game with the word "<word>"
           And the game shows the following messages:
@@ -22,7 +22,7 @@ Feature: Check spelling in a feature file
             """
             Bitte versuchen Sie es erneut.
             """
-      
+
           Examples: Words
             | word  |
             | Farbe |

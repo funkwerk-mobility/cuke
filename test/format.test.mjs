@@ -338,3 +338,22 @@ test('format fallback also applies to check, and malformed Prettier settings are
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /tabWidth must be a positive integer/);
 });
+
+test('leaves empty docstring lines free of trailing spaces', () => {
+  const dir = workspace();
+  const feature = 'Feature: Example\n\n  Scenario: Example\n    Given a description\n      """\n      First line\n\n      Second line\n      """\n';
+  writeFileSync(join(dir, 'test.feature'), feature);
+  const result = run(dir, 'format', 'test.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(readFileSync(join(dir, 'test.feature'), 'utf8'), feature);
+});
+
+
+test('preserves meaningful whitespace on docstring lines', () => {
+  const dir = workspace();
+  const feature = 'Feature: Example\n\n  Scenario: Example\n    Given a description\n      """\n      First line\n        \n      Second line\n      """\n';
+  writeFileSync(join(dir, 'test.feature'), feature);
+  const result = run(dir, 'format', '--fix', 'test.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.strictEqual(readFileSync(join(dir, 'test.feature'), 'utf8'), feature);
+});

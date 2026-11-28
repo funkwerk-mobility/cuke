@@ -122,7 +122,8 @@ export function formatFeature(source: string, document: GherkinDocument, layout:
     const raw = lines[i];
     if (entry?.doc) {
       if (!entries.get(i)?.doc) docOriginalIndent = raw.match(/^\s*/u)?.[0].length ?? 0;
-      result.push(indent(entry.indent) + raw.slice(Math.min(docOriginalIndent, raw.match(/^\s*/u)?.[0].length ?? 0)));
+      const content = raw.slice(Math.min(docOriginalIndent, raw.match(/^\s*/u)?.[0].length ?? 0));
+      result.push(content ? indent(entry.indent) + content : '');
       continue;
     }
     if (!raw.trim()) { if (result.length && result.at(-1) !== '') result.push(''); continue; }

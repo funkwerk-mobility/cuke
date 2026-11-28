@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import * as p from '@clack/prompts';
 import { isMap, parseDocument, type Node } from 'yaml';
-import { defaultNameLengths, lintRules, type LintRule } from './lint.js';
+import { lintRules, type LintRule } from './lint.js';
 import { resolveConfiguration } from './config.js';
 import { configuredLocale, locales, spellingLocale, type Region } from './policies.js';
 
@@ -95,33 +95,45 @@ export async function configure(args: string[]): Promise<void> {
   }
   if (checks.includes('lint')) {
     const rules = Object.entries(lintRules) as [LintRule, (typeof lintRules)[LintRule]][];
-    const enabled = answer(await p.multiselect({ message: 'Lint rules', required: false,
-      options: rules.map(([value, rule]) => ({ value, label: rule.label })),
-      initialValues: rules.filter(([name, rule]) => (current.lint?.rules?.[name] ?? rule.defaultSeverity) !== 'off').map(([name]) => name),
+    const nameOptions: { value: LintRule; label: string }[] = [
+      { value: 'feature-name', label: 'Require Feature names' },
+      { value: 'scenario-name', label: 'Require Scenario names' },
+      { value: 'examples-name', label: 'Require Examples names' },
+      { value: 'feature-filename', label: 'Match Feature names to filenames, when present' },
+      { value: 'duplicate-scenario-name', label: 'Disallow duplicate Scenario names, when present' },
+      { value: 'name-capitalization', label: 'Check capitalization, when a name is present' },
+    ];
+    const nameRules = new Set(nameOptions.map(option => option.value));
+    const selected = rules.filter(([name, rule]) => (current.lint?.rules?.[name] ?? rule.defaultSeverity) !== 'off').map(([name]) => name);
+    const examplesLabel = (current.lint?.minimumExampleRows ?? 2) === 2 ? 'Outlines with no more than one example' : `Outlines with fewer than ${current.lint?.minimumExampleRows} examples`;
+    const generalOptions = rules.filter(([name]) => !nameRules.has(name)).map(([value, rule]) => ({ value, label: value === 'minimum-examples' ? examplesLabel : rule.label }));
+    async function warnings(options: { value: LintRule; label: string }[], selection: LintRule[], message: string): Promise<LintRule[]> {
+      if (!selection.length) return [];
+      return answer(await p.multiselect({ message, required: false,
+        options: options.filter(option => selection.includes(option.value)),
+        initialValues: selection.filter(name => (current.lint?.rules?.[name] ?? lintRules[name].defaultSeverity) === 'warning'),
+      }));
+    }
+    const general = answer(await p.multiselect({ message: 'Lint rules', required: false,
+      options: generalOptions, initialValues: selected.filter(name => !nameRules.has(name)),
     }));
+    const generalWarnings = await warnings(generalOptions, general, 'Lint rules: select warnings (instead of errors)');
+    const names = answer(await p.multiselect({ message: 'Name rules', required: false,
+      options: nameOptions, initialValues: selected.filter(name => nameRules.has(name)),
+    }));
+    const nameWarnings = await warnings(nameOptions, names, 'Name rules: select warnings (instead of errors)');
+    const enabled = [...general, ...names];
     for (const [name, rule] of rules) {
       const currentSeverity = current.lint?.rules?.[name] ?? rule.defaultSeverity;
-      const severity = enabled.includes(name) ? answer(await p.select({ message: `${rule.label}: severity`,
-        initialValue: currentSeverity === 'off' ? rule.defaultSeverity : currentSeverity,
-        options: [{ value: 'error', label: 'Error' }, { value: 'warning', label: 'Warning' }],
-      })) : 'off';
+      const severity = !enabled.includes(name) ? 'off' : [...generalWarnings, ...nameWarnings].includes(name) ? 'warning' : 'error';
       if (severity !== currentSeverity) { document.setIn(['lint', 'rules', name], severity); changed = true; }
     }
     if (enabled.includes('name-capitalization')) {
       const currentCase = current.lint?.nameCapitalization ?? 'upper';
-      const value = answer(await p.select({ message: 'Names begin with', initialValue: currentCase,
-        options: [{ value: 'upper', label: 'An uppercase letter' }, { value: 'lower', label: 'A lowercase letter' }],
+      const value = answer(await p.select({ message: 'Titles begin with', initialValue: currentCase,
+        options: [{ value: 'upper', label: 'Uppercase letter' }, { value: 'lower', label: 'Lowercase letter' }],
       }));
       if (value !== currentCase) { document.setIn(['lint', 'nameCapitalization'], value); changed = true; }
-    }
-    if (enabled.includes('name-length')) {
-      const positive = (value: string | undefined) => value && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)) ? undefined : 'Enter a positive integer.';
-      const currentMin = current.lint?.minimumNameLength ?? defaultNameLengths.minimum;
-      const currentMax = current.lint?.maximumNameLength ?? defaultNameLengths.maximum;
-      const min = Number(answer(await p.text({ message: 'Minimum name length', initialValue: String(currentMin), validate: positive })));
-      const max = Number(answer(await p.text({ message: 'Maximum name length', initialValue: String(Math.max(currentMax, min)), validate: value => positive(value) ?? (Number(value) < min ? 'Must be at least the minimum.' : undefined) })));
-      if (min !== currentMin) { document.setIn(['lint', 'minimumNameLength'], min); changed = true; }
-      if (max !== currentMax) { document.setIn(['lint', 'maximumNameLength'], max); changed = true; }
     }
     if (enabled.includes('feature-filename')) {
       const currentNormalization = current.lint?.filenameNormalization ?? 'kebab-case';
@@ -130,13 +142,7 @@ export async function configure(args: string[]): Promise<void> {
       }));
       if (value !== currentNormalization) { document.setIn(['lint', 'filenameNormalization'], value); changed = true; }
     }
-    if (enabled.includes('minimum-examples')) {
-      const currentMinimum = current.lint?.minimumExampleRows ?? 2;
-      const minimum = Number(answer(await p.text({ message: 'Minimum Examples body rows per Scenario Outline', initialValue: String(currentMinimum),
-        validate: value => value && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)) ? undefined : 'Enter a positive integer.',
-      })));
-      if (minimum !== currentMinimum) { document.setIn(['lint', 'minimumExampleRows'], minimum); changed = true; }
-    }
+
   }
   if (checks.includes('spell')) {
     const initialDictionary = current.dictionary ? relative(process.cwd(), current.dictionary) || '.' : 'spellchecker';

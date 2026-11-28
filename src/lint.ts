@@ -3,8 +3,6 @@ import { dialects } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
 import type { Reporter } from './diagnostics.js';
 
-export const defaultNameLengths = { minimum: 1, maximum: 120 } as const;
-
 export type Severity = 'off' | 'warning' | 'error';
 export const lintRules = {
   comment: { label: 'Comments', defaultSeverity: 'warning' },
@@ -20,7 +18,6 @@ export const lintRules = {
   'background-given': { label: 'Only Given steps in Backgrounds', defaultSeverity: 'off' },
   'use-background': { label: 'Repeated Given chains', defaultSeverity: 'off' },
   'name-capitalization': { label: 'Name capitalization', defaultSeverity: 'off' },
-  'name-length': { label: 'Name length', defaultSeverity: 'off' },
   'feature-filename': { label: 'Feature name matches filename', defaultSeverity: 'off' },
   'feature-name': { label: 'Feature names', defaultSeverity: 'off' },
   'scenario-name': { label: 'Scenario names', defaultSeverity: 'off' },
@@ -33,7 +30,7 @@ export const lintRules = {
   'unused-example-variable': { label: 'Unused Examples columns', defaultSeverity: 'off' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; minimumNameLength?: number; maximumNameLength?: number; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case' };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case' };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig): void {
   const lines = source.split(/\r?\n/u);
@@ -186,10 +183,6 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     const letter = name.match(/\p{L}/u)?.[0];
     const capitalization = config?.nameCapitalization ?? 'upper';
     if (letter && letter !== (capitalization === 'upper' ? letter.toLocaleUpperCase() : letter.toLocaleLowerCase())) report('name-capitalization', node.location, `Name must start with a ${capitalization === 'upper' ? 'capital' : 'lowercase'} letter`);
-    const length = Array.from(name).length;
-    const min = config?.minimumNameLength ?? defaultNameLengths.minimum;
-    const max = config?.maximumNameLength ?? defaultNameLengths.maximum;
-    if (length < min || length > max) report('name-length', node.location, `Name must contain between ${min} and ${max} characters`);
   }
   const scenarioNames = new Set<string>();
   function scenario(node: import('@cucumber/messages').Scenario, next?: import('@cucumber/messages').Scenario): void {
