@@ -1,22 +1,287 @@
-@spell.docstrings=off @spell.data-tables=off
+@spell.docstrings=off @spell.data-tables=off @spell.quotes=off
 Feature: Lint a feature file
 
-  Scenario: Report structural and style findings
+  Scenario: Warn about comments
     Given a feature file containing:
       """
-      Feature: Guess the word
-        Feature: A game for two players
+      Feature: Eating cucumbers
+
         # Explain the setup
-        Rule: Start a game
-          Scenario: Waiting for a player
-            Given "a secret word
-          Scenario: An empty scenario
+        Scenario: Eat 5 out of 12
+          Given there are 12 cucumbers
+          When I eat 5 cucumbers
+          Then I have 7 cucumbers
       """
+    And the lint rule "comment" is set to "warning"
     When I lint it with Cuke
-    Then the check fails
-    And the following lint diagnostics are reported:
-      | line | column | severity | rule               |
-      | 3    | 3      | warning  | comment            |
-      | 2    | 3      | warning  | keyword-in-prose   |
-      | 6    | 13     | error    | unterminated-quote |
-      | 7    | 5      | error    | empty-scenario     |
+    Then lint reports:
+      | line | severity | rule    |
+      | 3    | warning  | comment |
+
+  Scenario: Report an unterminated quotation
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          Given there are "12 cucumbers
+          When I eat 5 cucumbers
+          Then I have 7 cucumbers
+      """
+    And the lint rule "unterminated-quote" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule               |
+      | 4    | error    | unterminated-quote |
+
+  Scenario: Report an empty scenario
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating
+      """
+    And the lint rule "empty-scenario" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule           |
+      | 2    | error    | empty-scenario |
+
+  Scenario: Warn about a keyword in prose
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Feature: A game for two players
+        Scenario: Eat 5 out of 12
+          Given there are 12 cucumbers
+          When I eat 5 cucumbers
+          Then I have 7 cucumbers
+      """
+    And the lint rule "keyword-in-prose" is set to "warning"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule             |
+      | 3    | warning  | keyword-in-prose |
+
+  Scenario: Report steps out of order
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          When there are 12 cucumbers
+          Given I eat 5 cucumbers
+          Then I have 7 cucumbers
+      """
+    And the lint rule "step-flow" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule      |
+      | 5    | error    | step-flow |
+
+  Scenario: Report an initial conjunction
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          And there are 12 cucumbers
+          When I eat 5 cucumbers
+          Then I have 7 cucumbers
+      """
+    And the lint rule "initial-conjunction" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule                |
+      | 4    | error    | initial-conjunction |
+
+  Scenario: Report a missing When
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          Given there are 12 cucumbers
+          And I eat 5 cucumbers
+          Then I have 7 cucumbers
+      """
+    And the lint rule "missing-when" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule         |
+      | 4    | error    | missing-when |
+
+  Scenario: Report a missing Then
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          Given there are 12 cucumbers
+          When I eat 5 cucumbers
+          And I have 7 cucumbers
+      """
+    And the lint rule "missing-then" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule         |
+      | 4    | error    | missing-then |
+
+  Scenario: Report consecutive When steps
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          Given there are 12 cucumbers
+          When I eat 5 cucumbers
+          And I have 7 cucumbers
+      """
+    And the lint rule "single-when" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule        |
+      | 6    | error    | single-when |
+
+  Scenario: Require a conjunction between steps of the same kind
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario: Eat 5 out of 12
+          Given there are 12 cucumbers
+          Given I eat 5 cucumbers
+          Then I have 7 cucumbers
+      """
+    And the lint rule "use-conjunction" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule            |
+      | 5    | error    | use-conjunction |
+
+  Scenario: Require Given steps in a Background
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Background:
+          When there are cucumbers
+        Scenario: Eating
+          When I eat cucumbers
+          Then I am full
+      """
+    And the lint rule "background-given" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule             |
+      | 3    | error    | background-given |
+
+  Scenario: Find setup shared by scenarios
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario: Eating one
+          Given there are cucumbers
+          When I eat one cucumber
+          Then I am full
+        Scenario: Eating two
+          Given there are cucumbers
+          When I eat two cucumbers
+          Then I am full
+      """
+    And the lint rule "use-background" is set to "warning"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule           |
+      | 3    | warning  | use-background |
+      | 7    | warning  | use-background |
+
+  Scenario: Require an Examples name
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario Outline: Eating
+          Given there are <start> cucumbers
+          When I eat <eat> cucumbers
+          Then I have <left> cucumbers
+
+          Examples:
+            | start | eat | left |
+            | 12    | 5   | 7    |
+            | 20    | 5   | 15   |
+      """
+    And the lint rule "examples-name" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule          |
+      | 8    | error    | examples-name |
+
+  Scenario: Require a body row in an Examples table
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario Outline: Eating
+          Given there are <start> cucumbers
+          Examples: Amounts
+            | start |
+      """
+    And the lint rule "examples-table" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule           |
+      | 4    | error    | examples-table |
+
+  Scenario: Require Examples for an outline
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        Scenario Outline: Eating
+          Given there are <start> cucumbers
+      """
+    And the lint rule "outline-examples" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule             |
+      | 2    | error    | outline-examples |
+
+  Scenario: Require a minimum number of Examples rows
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario Outline: Eating
+          Given there are <start> cucumbers
+          When I eat <eat> cucumbers
+          Then I have <left> cucumbers
+
+          Examples: Amounts
+            | start | eat | left |
+            | 12    | 5   | 7    |
+
+      """
+    And the lint rule "minimum-examples" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule             |
+      | 3    | error    | minimum-examples |
+
+  Scenario: Report an unused Examples column
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+
+        Scenario Outline: Eating
+          Given there are <start> cucumbers
+          When I eat <eat> cucumbers
+          Then I have <left> cucumbers
+
+          Examples: Amounts
+            | start | eat | spare |
+            | 12    | 5   | 7    |
+            | 20    | 5   | 15   |
+      """
+    And the lint rule "unused-example-variable" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule                    |
+      | 9    | error    | unused-example-variable |

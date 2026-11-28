@@ -14,7 +14,7 @@ npm run test:features
 
 [Spelling](../spelling.feature) demonstrates US English specification text, German quoted content, tables and a docstring, a custom dictionary and a forbidden word. It expects two unknown words and one forbidden word.
 
-[Lint](../linting.feature) demonstrates configurable structural and style checks, including descriptions and scenarios inside a Rule. It asserts diagnostic locations, severities and rule names.
+[Lint](../linting.feature) has one scenario for each lint rule. Each scenario presents its complete input feature, often adapted from the same cucumber-eating scenario or outline. Each scenario enables its rule and verifies the reported lines, severities and rule names.
 
 [Formatting](../formatting.feature) demonstrates indentation, spacing, blank lines and table alignment. It asserts the complete formatted feature and checks that it passes a subsequent formatting check.
 

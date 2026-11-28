@@ -1,8 +1,9 @@
 checks:
   - spell
   - format
+  - lint
 spell:
-  content: { locales: [en-US, de-DE] }
+  content: { locales: [ en-US, de-DE ] }
   prose: {}
   docStrings: {}
   tables: {}
@@ -12,3 +13,14 @@ tables:
 dictionary: spellchecker
 format:
   tags: preserve
+lint:
+  rules:
+    comment: off
+    step-flow: error
+    initial-conjunction: error
+    missing-when: error
+    missing-then: error
+    single-when: error
+    use-conjunction: error
+    background-given: error
+    use-background: error
