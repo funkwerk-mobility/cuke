@@ -148,3 +148,121 @@ test('suggests prose when a following scenario is indented within an empty scena
   assert.match(result.stderr, /test\.feature:2:3:.*line 4: Example may be prose.*\[error, empty-scenario\]/);
   assert.match(result.stderr, /test\.feature:6:3: Scenario has no steps \[error, empty-scenario\]/);
 });
+
+test('reports a Given after a Then when step flow checking is enabled', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: [lint]\nlint:\n  rules:\n    step-flow: error\n');
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: Example
+      Scenario: Out of order
+        Then a result
+        Given a setup
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(({ line, rule }) => ({ line, rule })), [
+    { line: 4, rule: 'step-flow' },
+  ]);
+});
+
+test('checks localized scenario flow and Backgrounds inside Rules', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [lint]
+    lint:
+      rules:
+        initial-conjunction: error
+        missing-when: warning
+        missing-then: warning
+        single-when: error
+        background-given: error
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    # language: de
+    Funktionalität: Beispiel
+      Regel: Bestehende Regel
+        Grundlage: Einrichtung
+          Angenommen Ausgangslage
+          Wenn eine Aktion
+          Und eine andere Aktion
+        Szenario: Fehler
+          Und Anfang
+          Wenn Aktion
+          Und weitere Aktion
+        Szenario: Gültig
+          Angenommen Ausgangslage
+          Wenn Aktion
+          Dann Ergebnis
+          Und weiteres Ergebnis
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  const findings = JSON.parse(result.stdout).diagnostics.map(({ line, rule, severity }) => ({ line, rule, severity }));
+  assert.deepEqual(findings, [
+    { line: 6, rule: 'background-given', severity: 'error' },
+    { line: 7, rule: 'background-given', severity: 'error' },
+    { line: 9, rule: 'initial-conjunction', severity: 'error' },
+    { line: 11, rule: 'single-when', severity: 'error' },
+    { line: 9, rule: 'missing-then', severity: 'warning' },
+  ]);
+});
+
+test('detects shared Given prefixes and inherited Backgrounds without confusing step arguments', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: [lint]\nlint:\n  rules:\n    use-background: warning\n');
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: Shared setup
+      Background:
+        Given a station
+      Rule: Existing rule
+        Scenario: First
+          Given a station
+          And a train
+            | name | alpha |
+          When it leaves
+          Then it is gone
+        Scenario: Second
+          Given a station
+          And a train
+            | name | beta |
+          When it leaves
+          Then it is gone
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 0);
+  const findings = JSON.parse(result.stdout).diagnostics.map(({ line, rule }) => ({ line, rule }));
+  assert.deepEqual(findings, [
+    { line: 6, rule: 'use-background' },
+    { line: 12, rule: 'use-background' },
+  ]);
+});
+
+test('requires localized conjunctions and ignores variable Given chains', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: [lint]\nlint:\n  rules:\n    use-conjunction: error\n    use-background: error\n');
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    # language: de
+    Funktionalität: Beispiel
+      Szenariogrundriss: Erste
+        Angenommen Zug <name>
+        Angenommen ein Bahnhof
+        Wenn der Zug fährt
+        Dann ist er weg
+        Beispiele:
+          | name |
+          | A    |
+      Szenariogrundriss: Zweite
+        Angenommen Zug <name>
+        Und ein Bahnhof
+        Wenn der Zug fährt
+        Dann ist er weg
+        Beispiele:
+          | name |
+          | B    |
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(({ line, rule }) => ({ line, rule })), [
+    { line: 5, rule: 'use-conjunction' },
+  ]);
+});
