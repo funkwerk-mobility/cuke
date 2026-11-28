@@ -55,6 +55,10 @@ lint:
     obsolete-tag: off
     comment: warning
     unterminated-quote: error
+    empty-feature: error
+    empty-background: error
+    background-only-scenario: error
+    scenario-size: error
     empty-scenario: error
     keyword-in-prose: error
     step-flow: error
@@ -81,6 +85,8 @@ lint:
   nameCapitalization: upper # Or lower
   filenameNormalization: kebab-case # Or snake_case, exact
   minimumExampleRows: 2
+  maxScenarioSteps: 15
+  maxBackgroundSteps: 15
   # restrictedTags: ['@blocked']
   # obsoleteTags: ['@old']
   # Each pattern uses a JavaScript regular expression (Unicode mode).

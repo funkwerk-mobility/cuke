@@ -72,3 +72,11 @@ test('report recognizes check categories in older JSON without category fields',
   const labels = descendants(elements.get('#report')).filter(node => node.className === 'category').map(node => node.textContent);
   assert.deepStrictEqual(labels, ['Format', 'Lint', 'Spell']);
 });
+
+test('report explains structured scenario size findings', () => {
+  const { context, elements } = page();
+  context.findings = [{ path: 'example.feature', category: 'lint', rule: 'scenario-size', severity: 'error', subject: 'background', count: 16, limit: 15 }];
+  vm.runInContext('render({diagnostics: findings})', context);
+  const text = descendants(elements.get('#report')).map(node => node.textContent).join(' ');
+  assert.include(text, 'background has 16 steps; maximum is 15');
+});
