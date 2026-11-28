@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join, resolve } from 'node:path';
-import { stringify } from 'yaml';
+import { parse, stringify } from 'yaml';
 import { lintRules } from '../../dist/lint.js';
 
 const cli = resolve('dist/cli.js');
@@ -82,6 +82,14 @@ Given('the lint rule {string} is set to {string}', function (rule, severity) {
   const rules = Object.fromEntries(Object.keys(lintRules).map(name => [name, 'off']));
   rules[rule] = severity;
   writeFileSync(join(this.dir, 'cuke.yml'), stringify({ checks: ['lint'], lint: { rules } }));
+});
+
+Given('the lint setting {string} contains {string}', function (setting, value) {
+  assert.ok(['restrictedTags', 'obsoleteTags'].includes(setting));
+  const file = join(this.dir, 'cuke.yml');
+  const config = parse(readFileSync(file, 'utf8'));
+  config.lint[setting] = [value];
+  writeFileSync(file, stringify(config));
 });
 
 Then('lint reports no diagnostics', function () {

@@ -109,19 +109,19 @@ export async function configure(args: string[]): Promise<void> {
     const generalOptions = rules.filter(([name]) => !nameRules.has(name)).map(([value, rule]) => ({ value, label: value === 'minimum-examples' ? examplesLabel : rule.label }));
     async function warnings(options: { value: LintRule; label: string }[], selection: LintRule[], message: string): Promise<LintRule[]> {
       if (!selection.length) return [];
-      return answer(await p.multiselect({ message, required: false,
+      return answer(await p.multiselect<string>({ message, required: false,
         options: options.filter(option => selection.includes(option.value)),
         initialValues: selection.filter(name => (current.lint?.rules?.[name] ?? lintRules[name].defaultSeverity) === 'warning'),
-      }));
+      })) as LintRule[];
     }
-    const general = answer(await p.multiselect({ message: 'Lint rules', required: false,
+    const general = answer(await p.multiselect<string>({ message: 'Lint rules', required: false,
       options: generalOptions, initialValues: selected.filter(name => !nameRules.has(name)),
     }));
-    const generalWarnings = await warnings(generalOptions, general, 'Lint rules: select warnings (instead of errors)');
-    const names = answer(await p.multiselect({ message: 'Name rules', required: false,
+    const generalWarnings = await warnings(generalOptions, general as LintRule[], 'Lint rules: select warnings (instead of errors)');
+    const names = answer(await p.multiselect<string>({ message: 'Name rules', required: false,
       options: nameOptions, initialValues: selected.filter(name => nameRules.has(name)),
     }));
-    const nameWarnings = await warnings(nameOptions, names, 'Name rules: select warnings (instead of errors)');
+    const nameWarnings = await warnings(nameOptions, names as LintRule[], 'Name rules: select warnings (instead of errors)');
     const enabled = [...general, ...names];
     for (const [name, rule] of rules) {
       const currentSeverity = current.lint?.rules?.[name] ?? rule.defaultSeverity;

@@ -85,6 +85,12 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
 | `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
 | `empty-scenario` | error | Report a scenario or outline without steps. An unusually indented next scenario may be identified as possible prose. |
+| `spelling-option` | warning | Check Cuke spelling tags and their values. When spelling also runs, its error is reported instead. |
+| `duplicate-tag` | off | Flag repeated identical tags on the same element. |
+| `superfluous-tag` | off | Flag a tag already inherited from a Feature, Rule or Scenario. |
+| `homogeneous-tag` | off | Flag tags shared by every sibling when there are at least two; consider moving them to their parent. |
+| `restricted-tag` | off | Flag exact tags listed in `lint.restrictedTags`. |
+| `obsolete-tag` | off | Flag exact tags listed in `lint.obsoleteTags`. |
 | `keyword-in-prose` | warning | Flag active-language Gherkin keywords at the start of parsed description lines. |
 | `step-flow` | off | Require Given, When and Then phases to appear in order. |
 | `initial-conjunction` | off | Require a step sequence to begin with an explicit Given, When or Then. |
@@ -122,6 +128,17 @@ lint:
 ```
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
+
+Tag checks apply to Feature, Rule, Scenario and Examples tags. `restrictedTags` and `obsoleteTags` are lists of exact tag names including `@`; inherited configuration lists are replaced when overridden. Enable the corresponding rule separately, for example:
+
+```yaml
+lint:
+  rules:
+    restricted-tag: error
+    obsolete-tag: warning
+  restrictedTags: ['@blocked']
+  obsoleteTags: ['@old']
+```
 
 When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can be set in YAML. Each Examples block is checked separately for unused columns.
 
