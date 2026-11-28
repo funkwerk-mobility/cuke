@@ -73,7 +73,7 @@ export async function configure(args: string[]): Promise<void> {
   let changed = !exists;
 
   const checks = answer(await p.multiselect({ message: 'Checks to run by default', required: false,
-      options: [{ value: 'spell', label: 'Spelling' }, { value: 'format', label: 'Formatting' }], initialValues: current.checks }));
+      options: [{ value: 'spell', label: 'Spelling' }, { value: 'format', label: 'Formatting' }, { value: 'lint', label: 'Lint' }], initialValues: current.checks }));
   if (checks.join(',') !== current.checks.join(',')) { document.set('checks', checks); changed = true; }
   const stepHeader = answer(await p.confirm({ message: 'Step data tables have a header row?', initialValue: current.stepTableHeader ?? false }));
   if (stepHeader !== (current.stepTableHeader ?? false)) { document.setIn(['tables', 'stepHeader'], stepHeader); changed = true; }
