@@ -17,7 +17,7 @@ test('checks French and Norwegian feature languages using their dictionaries', (
       Scenario: Konto
         Gitt en konto
   `);
-  const result = run(dir, '--only', 'spell', 'fr.feature', 'no.feature');
+  const result = run(dir, 'spell', 'fr.feature', 'no.feature');
   assert.strictEqual(result.status, 0, result.stderr);
 });
 
@@ -40,7 +40,7 @@ test('checks Luxembourgish inflections and combines languages without leaking cu
         Given "Garen Zich florple Moien"
         And florple
   `);
-  const result = run(dir, '--only', 'spell', '--config', 'cuke.yml', 'sample.feature');
+  const result = run(dir, 'spell', '--config', 'cuke.yml', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /forbidden word: Moien/);
   assert.match(result.stderr, /sample\.feature:4:9:.*florple/);
@@ -60,7 +60,7 @@ test('Norwegian aliases select both no and nb custom dictionaries without sharin
         Given "florple quabble"
         And florple
   `);
-  const result = run(dir, '--only', 'spell', '--dictionary', 'dictionary', 'sample.feature');
+  const result = run(dir, 'spell', '--dictionary', 'dictionary', 'sample.feature');
   assert.match(result.stderr, /sample\.feature:5:9:.*florple/);
   assert.notMatch(result.stderr, /sample\.feature:4:/);
 });

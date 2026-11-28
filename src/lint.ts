@@ -1,13 +1,20 @@
+import { dialects } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
 import type { Reporter } from './diagnostics.js';
 
 export type Severity = 'off' | 'warning' | 'error';
-export type LintRule = 'comment' | 'unterminated-quote' | 'empty-scenario';
+export const lintRules = {
+  comment: { label: 'Comments', defaultSeverity: 'warning' },
+  'unterminated-quote': { label: 'Unterminated double quotes', defaultSeverity: 'error' },
+  'empty-scenario': { label: 'Empty scenarios', defaultSeverity: 'error' },
+  'keyword-in-prose': { label: 'Keywords in prose', defaultSeverity: 'warning' },
+} as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
+export type LintRule = keyof typeof lintRules;
 export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[] };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig): void {
   const lines = source.split(/\r?\n/u);
-  const severity = config?.rules?.comment ?? 'warning';
+  const severity = config?.rules?.comment ?? lintRules.comment.defaultSeverity;
   const exceptions = (config?.commentExceptions ?? []).map(pattern => new RegExp(pattern, 'u'));
   if (severity !== 'off') for (const comment of document.comments ?? []) {
     const text = comment.text.trimStart();
@@ -42,7 +49,11 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (/^#\s*language\s*:/u.test(comment) || /^#\s*style:\s*column-header\s*$/u.test(comment) || exceptions.some(pattern => pattern.test(comment))) continue;
     reporter.report({ path, line, column, rule: 'comment', severity, message: 'Avoid comments' });
   }
-  const quoteSeverity = config?.rules?.['unterminated-quote'] ?? 'error';
+  const dialect = dialects[document.feature?.language ?? 'en'];
+  const headers = dialect ? [...dialect.feature, ...dialect.background, ...dialect.rule, ...dialect.scenario, ...dialect.scenarioOutline, ...dialect.examples] : [];
+  const steps = dialect ? [...dialect.given, ...dialect.when, ...dialect.then, ...dialect.and, ...dialect.but] : [];
+  const proseSeverity = config?.rules?.['keyword-in-prose'] ?? lintRules['keyword-in-prose'].defaultSeverity;
+  const quoteSeverity = config?.rules?.['unterminated-quote'] ?? lintRules['unterminated-quote'].defaultSeverity;
   function checkQuotes(parts: { text: string; line: number }[]): void {
     if (quoteSeverity === 'off') return;
     let opening: { line: number; column: number } | undefined;
@@ -68,11 +79,19 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       index++;
     }
     checkQuotes(parts);
+    if (proseSeverity !== 'off') for (const part of parts) {
+      const text = part.text.trimStart();
+      const keyword = headers.find(value => text.startsWith(`${value}:`)) ?? steps.find(value => text.startsWith(value));
+      if (keyword) reporter.report({ path, line: part.line, column: part.text.length - text.length + 1, rule: 'keyword-in-prose', severity: proseSeverity, message: `Gherkin keyword ${keyword.trim()} at the start of prose` });
+    }
   }
-  function scenario(node: import('@cucumber/messages').Scenario): void {
+  function scenario(node: import('@cucumber/messages').Scenario, next?: import('@cucumber/messages').Scenario): void {
     description(node);
-    const emptySeverity = config?.rules?.['empty-scenario'] ?? 'error';
-    if (!node.steps.length && emptySeverity !== 'off') reporter.report({ path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, message: 'Scenario has no steps' });
+    const emptySeverity = config?.rules?.['empty-scenario'] ?? lintRules['empty-scenario'].defaultSeverity;
+    if (!node.steps.length && emptySeverity !== 'off') {
+      const hint = next && (next.location.column ?? 1) > (node.location.column ?? 1) ? `; line ${next.location.line}: ${next.keyword} may be prose` : '';
+      reporter.report({ path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, message: `Scenario has no steps${hint}` });
+    }
     for (const step of node.steps) checkQuotes([{ text: lines[step.location.line - 1] ?? '', line: step.location.line }]);
     for (const example of node.examples) description(example);
   }
@@ -83,14 +102,14 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   const feature = document.feature;
   if (!feature) return;
   description(feature);
-  for (const child of feature.children) {
+  for (const [index, child] of feature.children.entries()) {
     if (child.background) background(child.background);
-    if (child.scenario) scenario(child.scenario);
+    if (child.scenario) scenario(child.scenario, feature.children[index + 1]?.scenario);
     if (child.rule) {
       description(child.rule);
-      for (const nested of child.rule.children) {
+      for (const [index, nested] of child.rule.children.entries()) {
         if (nested.background) background(nested.background);
-        if (nested.scenario) scenario(nested.scenario);
+        if (nested.scenario) scenario(nested.scenario, child.rule.children[index + 1]?.scenario);
       }
     }
   }

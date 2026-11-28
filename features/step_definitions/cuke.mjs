@@ -36,7 +36,7 @@ Given('a custom dictionary containing:', function (content) {
 });
 
 When('I check its spelling with Cuke', function () {
-  this.result = cuke(this, 'check', '--config', 'cuke.yml', '--dictionary', 'dictionary', '--only', 'spell', '--json', 'example.feature');
+  this.result = cuke(this, 'check', '--config', 'cuke.yml', '--dictionary', 'dictionary', 'spell', '--json', 'example.feature');
 });
 
 When('I format it with Cuke', function () {
@@ -61,6 +61,15 @@ Then('the feature file contains:', function (content) {
 });
 
 Then('the feature file passes the formatting check', function () {
-  const result = cuke(this, 'check', '--config', 'cuke.yml', '--only', 'format', 'example.feature');
+  const result = cuke(this, 'check', '--config', 'cuke.yml', 'format', 'example.feature');
   assert.equal(result.status, 0, result.stderr);
+});
+
+When('I lint it with Cuke', function () {
+  this.result = cuke(this, 'lint', '--config', 'cuke.yml', '--json', 'example.feature');
+});
+
+Then('the following lint diagnostics are reported:', function (table) {
+  const { diagnostics } = JSON.parse(this.result.stdout);
+  assert.deepEqual(diagnostics.map(({ line, column, severity, rule }) => ({ line: String(line), column: String(column), severity, rule })), table.hashes());
 });

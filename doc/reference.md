@@ -38,11 +38,11 @@ checks:
   - spell
 ```
 
-`extends` is optional and resolved relative to the file that declares it. A `checks` list replaces the inherited list; an empty list disables all optional checks. Parsing still runs for every selected file. Without a configuration, spelling is enabled. The available checks are `spell`, `format`, and `lint`.
+`extends` is optional and resolved relative to the file that declares it. A `checks` list replaces the inherited list; an empty list disables all optional checks. Parsing still runs for every selected file. Without a configuration, spelling is enabled. The available checks are `format`, `lint`, and `spell`.
 
-Use `cuke check --config project/cuke.yml --only spell features/` to override the configured list for one run. Command-line paths are relative to the working directory. `--only` accepts a comma-separated list or may be repeated. Invalid configurations, unsupported check names and missing option values cause an error.
+Use `cuke check spell lint --config project/cuke.yml features/` to select checks for one run. Check names must precede the first path; options may appear before or after them. Use `--` before paths to disambiguate a file or directory named `format`, `lint`, or `spell`, for example `cuke check lint -- spell`. Command-line paths are relative to the working directory. Invalid configurations and missing option values cause an error. `cuke format` formats in place; `cuke lint` and `cuke spell` run their respective checks.
 
-Run `cuke configure` in a terminal to create or edit a YAML configuration interactively. The wizard takes you through checks and, if spelling is enabled, its dictionary path, English specification language and optional language overrides. Use the arrow keys and space bar to choose options. The dictionary path is relative to the working directory and defaults to `spellchecker`; the wizard stores it relative to the configuration file so it continues to resolve correctly. Existing settings and YAML comments are preserved. Other spelling settings can be edited directly in YAML.
+Run `cuke configure` in a terminal to create or edit a YAML configuration interactively. The wizard takes you through checks and, if spelling is enabled, its dictionary path, English specification language and optional language overrides. Use the arrow keys and space bar to choose options. The dictionary path is relative to the working directory and defaults to `spellchecker`; the wizard stores it relative to the configuration file so it continues to resolve correctly. Existing settings and YAML comments are preserved. When lint is enabled, the wizard lets you select lint rules together, then choose error or warning for each enabled rule. Comment exceptions and other spelling settings can be edited directly in YAML.
 
 The wizard shows the relationship between content, the shared table setting, and the separate step-table and Examples-table overrides. The selections are independent: a broader setting supplies a default, and a more specific selection overrides it. Table headers use the specification language unless a table-header language override is configured.
 
@@ -57,6 +57,52 @@ The setting is inherited by extended configurations and can be overridden with `
 
 The wizard remembers the chosen configuration for subsequent checks when completed. Escape cancels without saving. `cuke configure --config project/cuke.yml` opens a specific configuration, `cuke configure --show` displays the remembered path, and `cuke configure --clear` forgets it. The selection is stored in `$XDG_CONFIG_HOME/cuke/selection.json`, or `~/.config/cuke/selection.json` when `XDG_CONFIG_HOME` is unset. Explicit `--config` overrides it. A home configuration such as `~/.cuke.yml` is never selected automatically; enter its path explicitly in the wizard to use it. The configuration path prompt expands a leading `~` or `$HOME`.
 
+## Formatting
+
+Run `cuke format features/` to format feature files in place. To check formatting without changing files, use `cuke check features/` (with formatting enabled in the configuration) or `cuke check format features/`. The format command is equivalent to `cuke check format --fix features/`.
+
+Select formatting alongside other checks with `checks: [format, spell]`. Tag lines are preserved by default; set `format.tags` to `one-per-line` or `single-line` to choose another layout. Inline explanations stay attached to their tags.
+
+```yaml
+checks: [format, spell]
+format:
+  tags: preserve
+  printWidth: 120
+  tabWidth: 2
+  useTabs: false
+```
+
+When no Cuke configuration is selected, formatting reads `.prettierrc.yml` in the current working directory if present: `printWidth`, `tabWidth`, and `useTabs` set the corresponding formatting options. Other Prettier settings are ignored, and tag line breaks are kept. A selected Cuke configuration takes precedence; Cuke does not load the Prettier file in that case.
+
+Prose is wrapped to `printWidth`, and tags wrap at that width when kept together. `tabWidth` controls spaces per level, or the display width of a tab when `useTabs` is true. Whitespace in docstrings, quoted text, and table padding is preserved. Fixing repeated spaces in step text can change which step definition matches.
+
+## Lint
+
+Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the parsed feature and checks scenarios inside Rules as well as those directly under a Feature. These are the default rules:
+
+| Rule | Default | Behavior |
+| --- | --- | --- |
+| `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
+| `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
+| `empty-scenario` | error | Report a scenario or outline without steps. An unusually indented next scenario may be identified as possible prose. |
+| `keyword-in-prose` | warning | Flag active-language Gherkin keywords at the start of parsed description lines. |
+
+Configure individual severities as `off`, `warning`, or `error`. Additional comment exceptions are regular expressions matched against the comment, including its `#` and excluding leading whitespace:
+
+```yaml
+checks: [format, lint, spell]
+lint:
+  rules:
+    comment: warning
+    unterminated-quote: error
+    empty-scenario: error
+    keyword-in-prose: warning
+  commentExceptions:
+    - '^# TODO:'
+```
+
+Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.
+
 ## Spelling
 
 Feature, rule, scenario and Examples tags support `@spellchecker-ignore=tables,examples,docStrings`. Exclusions accumulate in nested scopes: `tables` skips step data tables, `examples` skips Examples values (not headers), and `docStrings` skips docstring contents. Prose and steps continue to be checked. An Examples tag applies only to that Examples block. Invalid options produce an error.
@@ -66,7 +112,7 @@ The tag `@spellchecker-language=de` changes the language for Examples values and
 Enable spelling with `checks: [spell]` in YAML, or run it on its own:
 
 ```sh
-cuke check --only spell --dictionary spellchecker/ features/
+cuke spell --dictionary spellchecker/ features/
 ```
 
 See [locale definitions](../src/policies.ts) for the supported languages. By default the Gherkin dialects `en` and `de` map to `en-US` and `de-DE`. Prose, steps, data tables, Examples headers and values, and docstrings are checked. Syntax is checked before spelling even when only spelling is selected.
@@ -135,7 +181,7 @@ Within each scope a more specific region overrides a broader one; a child scope 
 
 Shared configuration inheritance merges spelling settings by region and property. A YAML `dictionary` path is relative to the file declaring it; `--dictionary` overrides it relative to the working directory. Spelling is enabled without a configuration; parsing always runs before selected checks.
 
-Spelling fixes do not correct words in feature files. After reviewing the unknown words and correcting any mistakes, run `cuke check --only spell --fix --dictionary spellchecker/ features/` to add the remaining unknown words to custom dictionaries. The command reports each addition, so you can review the dictionary changes. A forbidden word remains an error and is never added. The command rechecks after additions and reports any remaining findings. It requires an existing dictionary directory (or an existing direct dictionary file) to fix unknown words. New entries are inserted near alphabetical position without reordering existing entries or comments.
+Spelling fixes do not correct words in feature files. After reviewing the unknown words and correcting any mistakes, run `cuke spell --fix --dictionary spellchecker/ features/` to add the remaining unknown words to custom dictionaries. The command reports each addition, so you can review the dictionary changes. A forbidden word remains an error and is never added. The command rechecks after additions and reports any remaining findings. It requires an existing dictionary directory (or an existing direct dictionary file) to fix unknown words. New entries are inserted near alphabetical position without reordering existing entries or comments.
 
 Additions go to the applicable specification-language dictionary: `en.dic` for US English, `en-GB.dic` for British English, `de.dic` for German, `fr.dic` for French, `nb.dic` for Bokmål, or `lb.dic` for Luxembourgish, even for a region with a different or multiple locales. A direct dictionary file is always its own destination. The specification language may differ from a region's selected locales, leaving a word unresolved; the recheck reports it.
 
@@ -143,48 +189,4 @@ Compatible `dictionary-*` Hunspell packages declared as runtime dependencies are
 
 The dictionaries have separate licenses; see [third-party dictionary notices](../THIRD_PARTY_NOTICES.md) for licenses, source locations and distribution notes.
 
-## Formatting
-
-Run `cuke format features/` to format feature files in place. To check formatting without changing files, use `cuke check features/` (with formatting enabled in the configuration) or `cuke check --only format features/`. The format command is equivalent to `cuke check --only format --fix features/`.
-
-Select formatting alongside other checks with `checks: [spell, format]`. Tag lines are preserved by default; set `format.tags` to `one-per-line` or `single-line` to choose another layout. Inline explanations stay attached to their tags.
-
-```yaml
-checks: [spell, format]
-format:
-  tags: preserve
-  printWidth: 120
-  tabWidth: 2
-  useTabs: false
-```
-
-When no Cuke configuration is selected, formatting reads `.prettierrc.yml` in the current working directory if present: `printWidth`, `tabWidth`, and `useTabs` set the corresponding formatting options. Other Prettier settings are ignored, and tag line breaks are kept. A selected Cuke configuration takes precedence; Cuke does not load the Prettier file in that case.
-
-Prose is wrapped to `printWidth`, and tags wrap at that width when kept together. `tabWidth` controls spaces per level, or the display width of a tab when `useTabs` is true. Whitespace in docstrings, quoted text, and table padding is preserved. Fixing repeated spaces in step text can change which step definition matches.
-
 *This project was developed by humans with the assistance of AI tools, including OpenAI Codex.*
-
-## Lint
-
-Enable lint with `checks: [lint]` or run `cuke check --only lint features/`. Lint reuses the parsed feature and checks scenarios inside Rules as well as those directly under a Feature. These are the default rules:
-
-| Rule | Default | Behavior |
-| --- | --- | --- |
-| `comment` | warning | Warn about comments, except Gherkin language directives and `# style: column-header`. |
-| `unterminated-quote` | error | Report unclosed double quotes in steps and descriptions; a description can span lines. Backslash-escaped quotes and apostrophes are not delimiters. |
-| `empty-scenario` | error | Report a scenario or outline without steps. |
-
-Configure individual severities as `off`, `warning`, or `error`. Additional comment exceptions are regular expressions matched against the comment, including its `#` and excluding leading whitespace:
-
-```yaml
-checks: [spell, lint, format]
-lint:
-  rules:
-    comment: warning
-    unterminated-quote: error
-    empty-scenario: error
-  commentExceptions:
-    - '^# TODO:'
-```
-
-Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.

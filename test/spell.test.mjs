@@ -12,7 +12,7 @@ test('reports spelling mistakes in prose and steps with precise locations', () =
       Scenario: Transfer
         Given the acount is open
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:2:6:.*acount/);
   assert.match(result.stderr, /sample\.feature:4:15:.*acount/);
@@ -31,7 +31,7 @@ test('a custom dictionary selected on the command line accepts its words', () =>
       Scenario: Transfer
         Given florple and acount
   `);
-  const result = run(dir, '--only', 'spell', '--dictionary', 'dictionaries', 'sample.feature');
+  const result = run(dir, 'spell', '--dictionary', 'dictionaries', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /acount/);
   assert.notMatch(result.stderr, /florple/);
@@ -46,7 +46,7 @@ test('splits identifiers and numbers while treating contractions as whole words'
         And customerAcount doesn’t pass
         And doesn fail
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:4:17:.*Acount/);
   assert.match(result.stderr, /sample\.feature:5:9:.*doesn/);
@@ -83,7 +83,7 @@ test('a feature in an unsupported language does not silently use English', () =>
     # language: es
     Característica: Cuenta
   `);
-  const result = run(dir, '--only', 'spell', 'fr.feature');
+  const result = run(dir, 'spell', 'fr.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /fr\.feature.*unsupported.*es/i);
 });
@@ -95,7 +95,7 @@ test('rejects malformed contractions instead of accepting their fragments', () =
       Scenario: Transfer
         Given the user do'nt and does’n pass
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:3:20:.*do'nt/);
   assert.match(result.stderr, /sample\.feature:3:30:.*does’n/);
@@ -108,7 +108,7 @@ test('reports descriptions after comments at the description line', () => {
       # acount
       acount
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:3:3:.*acount/);
   assert.notMatch(result.stderr, /sample\.feature:2:/);
@@ -125,7 +125,7 @@ test('checks Examples titles and descriptions', () => {
           | amount |
           | 1 |
   `);
-  const result = run(dir, '--only', 'spell', 'sample.feature');
+  const result = run(dir, 'spell', 'sample.feature');
   assert.notStrictEqual(result.status, 0);
   assert.match(result.stderr, /sample\.feature:4:15:.*acount/);
   assert.match(result.stderr, /sample\.feature:5:10:.*acount/);
