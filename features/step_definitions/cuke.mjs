@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { parse, stringify } from 'yaml';
+import { basename, join, resolve } from 'node:path';
+import { stringify } from 'yaml';
 import { lintRules } from '../../dist/lint.js';
 
 const cli = resolve('dist/cli.js');
@@ -29,6 +29,11 @@ function cuke(world, ...args) {
 }
 
 Given('a feature file containing:', function (content) {
+  writeFileSync(this.feature, `${content}\n`);
+});
+
+Given('a feature file named {string} containing:', function (name, content) {
+  this.feature = join(this.dir, name);
   writeFileSync(this.feature, `${content}\n`);
 });
 
@@ -68,7 +73,7 @@ Then('the feature file passes the formatting check', function () {
 });
 
 When('I lint it with Cuke', function () {
-  this.result = cuke(this, 'lint', '--config', 'cuke.yml', '--json', 'example.feature');
+  this.result = cuke(this, 'lint', '--config', 'cuke.yml', '--json', basename(this.feature));
 });
 
 Given('the lint rule {string} is set to {string}', function (rule, severity) {
@@ -79,11 +84,9 @@ Given('the lint rule {string} is set to {string}', function (rule, severity) {
   writeFileSync(join(this.dir, 'cuke.yml'), stringify({ checks: ['lint'], lint: { rules } }));
 });
 
-Given('the minimum name length is {int}', function (minimum) {
-  const file = join(this.dir, 'cuke.yml');
-  const config = parse(readFileSync(file, 'utf8'));
-  config.lint.minimumNameLength = minimum;
-  writeFileSync(file, stringify(config));
+Then('lint reports no diagnostics', function () {
+  assert.equal(this.result.status, 0, this.result.stderr);
+  assert.deepEqual(JSON.parse(this.result.stdout).diagnostics, []);
 });
 
 Then('lint reports:', function (table) {

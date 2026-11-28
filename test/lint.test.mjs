@@ -407,17 +407,14 @@ test('checks feature and scenario names including scenarios inside Rules', () =>
   ]);
 });
 
-test('checks configured capitalization, lengths and normalized feature filenames', () => {
+test('checks configured capitalization and normalized feature filenames', () => {
   const dir = workspace();
   writeFileSync(join(dir, 'cuke.yml'), outdent`
     lint:
       nameCapitalization: upper
-      minimumNameLength: 4
-      maximumNameLength: 12
       filenameNormalization: kebab-case
       rules:
         name-capitalization: warning
-        name-length: error
         feature-filename: error
   `);
   writeFileSync(join(dir, 'test.feature'), outdent`
@@ -435,8 +432,6 @@ test('checks configured capitalization, lengths and normalized feature filenames
     { line: 1, rule: 'name-capitalization' },
     { line: 1, rule: 'feature-filename' },
     { line: 2, rule: 'name-capitalization' },
-    { line: 2, rule: 'name-length' },
-    { line: 5, rule: 'name-length' },
   ]);
 });
 
@@ -445,8 +440,6 @@ test('accepts valid names using inherited and overridden conventions', () => {
   writeFileSync(join(dir, 'base.yml'), outdent`
     lint:
       nameCapitalization: lower
-      minimumNameLength: 3
-      maximumNameLength: 20
       filenameNormalization: exact
       rules:
         feature-name: error
@@ -454,7 +447,6 @@ test('accepts valid names using inherited and overridden conventions', () => {
         feature-description: error
         duplicate-scenario-name: error
         name-capitalization: error
-        name-length: error
         feature-filename: error
         examples-name: error
   `);

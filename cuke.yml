@@ -1,21 +1,53 @@
-checks:
-  - spell
-  - format
-  - lint
-spell:
-  content: { locales: [ en-US, de-DE ] }
-  prose: {}
-  docStrings: {}
-  tables: {}
-  dataTables: {}
+# Example configuration: remove settings you do not need.
+# See doc/reference.md for all options and their defaults.
+checks: [format, lint, spell]
+
+# Uncomment and create this directory to use custom dictionaries.
+# Paths are relative to this configuration file.
+# dictionary: spellchecker
+
+# Maximum number of diagnostics displayed; 0 hides them all.
+diagnostics:
+  limit: 100
+
+# Treat the first row of step data tables as headers.
 tables:
   stepHeader: true
-dictionary: spellchecker
+
 format:
-  tags: preserve
+  tags: preserve # Alternatives: one-per-line, single-line
+  printWidth: 120
+  tabWidth: 2
+  useTabs: false
+
+spell:
+  # Gherkin keyword language -> language of titles and steps.
+  specification:
+    en: en-US
+    de: de-DE
+
+  # Quoted content, tables, Examples values, and docstrings can use either.
+  content:
+    locales: [en-US, de-DE]
+
+  # Prose defaults to the specification language, independently of content.
+  # Uncomment any of these to override the broader language settings.
+  # prose: { locales: [en-US, en-GB] }
+  # quotes: { locale: de-DE }
+  # tables: { locale: de-DE } # Step data and Examples tables
+  # dataTables: { locale: de-DE }
+  # tableHeaders: { locale: en-US }
+  # examples: { locale: de-DE }
+  # docStrings: { locale: de-DE }
+  # docStringTypes: { xml: text, binary: ignore }
+
 lint:
+  # Each rule accepts off, warning, or error.
   rules:
-    comment: off
+    comment: warning
+    unterminated-quote: error
+    empty-scenario: error
+    keyword-in-prose: error
     step-flow: error
     initial-conjunction: error
     missing-when: error
@@ -24,3 +56,20 @@ lint:
     use-conjunction: error
     background-given: error
     use-background: error
+    feature-name: error
+    scenario-name: error
+    examples-name: error
+    feature-description: error
+    duplicate-scenario-name: error
+    name-capitalization: error
+    feature-filename: error
+    examples-table: error
+    outline-examples: error
+    minimum-examples: error
+    unused-example-variable: error
+
+  # Optional settings for the rules above.
+  nameCapitalization: upper # Or lower
+  filenameNormalization: kebab-case # Or snake_case, exact
+  minimumExampleRows: 2
+  # commentExceptions: ['^# TODO:']

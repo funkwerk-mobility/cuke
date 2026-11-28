@@ -3,7 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { mergeSpelling, parseSpelling, type SpellConfig } from './policies.js';
 
-import { defaultNameLengths, lintRules, type LintConfig } from './lint.js';
+import { lintRules, type LintConfig } from './lint.js';
 import type { TagLayout } from './format.js';
 
 export type Check = 'spell' | 'format' | 'lint';
@@ -52,7 +52,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'minimumNameLength', 'maximumNameLength', 'filenameNormalization'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'nameCapitalization', 'filenameNormalization'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
@@ -63,7 +63,6 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         if (settings.minimumExampleRows !== undefined && (typeof settings.minimumExampleRows !== 'number' || !Number.isSafeInteger(settings.minimumExampleRows) || settings.minimumExampleRows < 1)) throw new Error(`${file}: lint.minimumExampleRows must be a positive integer`);
         if (settings.nameCapitalization !== undefined && !['upper', 'lower'].includes(String(settings.nameCapitalization))) throw new Error(`${file}: invalid lint.nameCapitalization`);
         if (settings.filenameNormalization !== undefined && !['exact', 'kebab-case', 'snake_case'].includes(String(settings.filenameNormalization))) throw new Error(`${file}: invalid lint.filenameNormalization`);
-        for (const key of ['minimumNameLength', 'maximumNameLength']) if (settings[key] !== undefined && (typeof settings[key] !== 'number' || !Number.isSafeInteger(settings[key]) || (settings[key] as number) < 1)) throw new Error(`${file}: lint.${key} must be a positive integer`);
         if (settings.commentExceptions !== undefined) {
           if (!Array.isArray(settings.commentExceptions) || settings.commentExceptions.some(pattern => typeof pattern !== 'string')) throw new Error(`${file}: lint.commentExceptions must be a list of regular expressions`);
           try { for (const pattern of settings.commentExceptions) new RegExp(pattern, 'u'); } catch { throw new Error(`${file}: invalid lint.commentExceptions regular expression`); }
@@ -89,8 +88,6 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)) throw new Error(`${file}: diagnostics.limit must be a nonnegative integer`);
       }
       const inherited: Configuration = config.extends === undefined ? { checks: ['spell'] } : load(resolve(dirname(file), config.extends as string));
-      const nameSettings = { ...inherited.lint, ...(config.lint as LintConfig | undefined) };
-      if ((nameSettings.minimumNameLength ?? defaultNameLengths.minimum) > (nameSettings.maximumNameLength ?? defaultNameLengths.maximum)) throw new Error(`${file}: lint.minimumNameLength must not exceed lint.maximumNameLength`);
       return {
         lint: { ...inherited.lint, ...(config.lint as LintConfig | undefined), rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions, minimumExampleRows: (config.lint as LintConfig | undefined)?.minimumExampleRows ?? inherited.lint?.minimumExampleRows },
         checks: config.checks === undefined ? inherited.checks : checks(config.checks, file),

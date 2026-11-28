@@ -143,9 +143,8 @@ test('configures lint rule severities and preserves inherited settings', () => {
     ['Checks to run by default', '\r'],
     ['Step data tables have a header row?', '\r'],
     ['Lint rules', `${down} \r`],
-    ['Comments: severity', '\r'],
-    ['Empty scenarios: severity', `${down}\r`],
-    ['Keywords in prose: severity', '\r'],
+    ['Lint rules: select warnings (instead of errors)', `${down} \r`],
+    ['Name rules', '\r'],
   ], '--config', 'cuke.yml');
   assert.strictEqual(result.status, 0, result.output);
   const settings = parse(readFileSync(join(dir, 'cuke.yml'), 'utf8'));
@@ -167,11 +166,37 @@ test('configures formatting, lint and spelling in order and can re-enable a rule
   const result = wizard(dir, [
     ['Checks to run by default', '\r'], ['Step data tables have a header row?', '\r'],
     ['Tag layout', '\r'], ['Line width', '\r'], ['Indentation width', '\r'], ['Use tabs for indentation?', '\r'],
-    ['Lint rules', ' \r'], ['Comments: severity', '\r'], ['Unterminated double quotes: severity', '\r'],
-    ['Empty scenarios: severity', '\r'], ['Keywords in prose: severity', '\r'],
+    ['Lint rules', ' \r'], ['Lint rules: select warnings (instead of errors)', '\r'], ['Name rules', '\r'],
     ['Custom dictionary path', '\r'], ['Specification language for English', '\r'],
     ['Which spelling language overrides', '\r'],
   ], '--config', 'cuke.yml');
   assert.strictEqual(result.status, 0, result.output);
-  assert.strictEqual(parse(readFileSync(join(dir, 'cuke.yml'), 'utf8')).lint.rules.comment, 'warning');
+  assert.strictEqual(parse(readFileSync(join(dir, 'cuke.yml'), 'utf8')).lint.rules.comment, 'error');
+});
+
+test('groups name rules in the wizard', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [lint]
+    lint:
+      rules:
+        comment: off
+        unterminated-quote: off
+        empty-scenario: off
+        keyword-in-prose: off
+        feature-name: warning
+  `);
+  const result = wizard(dir, [
+    ['Checks to run by default', '\r'],
+    ['Step data tables have a header row?', '\r'],
+    ['Lint rules', '\r'],
+    ['Name rules', `${down.repeat(4)} \r`],
+    ['Name rules: select warnings (instead of errors)', '\r'],
+  ], '--config', 'cuke.yml');
+  assert.strictEqual(result.status, 0, result.output);
+  assert.match(result.output, /Match Feature names to filenames, when present/);
+  assert.match(result.output, /Disallow duplicate Scenario names, when present/);
+  assert.match(result.output, /Check capitalization, when a name is present/);
+  assert.equal(parse(readFileSync(join(dir, 'cuke.yml'), 'utf8')).lint.rules['duplicate-scenario-name'], 'error');
+  assert.notMatch(result.output, /name length/i);
 });

@@ -18,12 +18,12 @@ Feature: Format a feature file
     And the feature file contains:
       """
       Feature: Eating cucumbers
-      
+
         Scenario Outline: Eating
           Given there are <start> cucumbers
           When I eat <eat> cucumbers
           Then I have <left> cucumbers
-      
+
           Examples: Amounts
             | start | eat | left |
             | 12    | 5   | 7    |

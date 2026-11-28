@@ -42,7 +42,7 @@ checks:
 
 Use `cuke check spell lint --config project/cuke.yml features/` to select checks for one run. Check names must precede the first path; options may appear before or after them. Use `--` before paths to disambiguate a file or directory named `format`, `lint`, or `spell`, for example `cuke check lint -- spell`. Command-line paths are relative to the working directory. Invalid configurations and missing option values cause an error. `cuke format` formats in place; `cuke lint` and `cuke spell` run their respective checks.
 
-Run `cuke configure` in a terminal to create or edit a YAML configuration interactively. The wizard takes you through checks and, if spelling is enabled, its dictionary path, English specification language and optional language overrides. Use the arrow keys and space bar to choose options. The dictionary path is relative to the working directory and defaults to `spellchecker`; the wizard stores it relative to the configuration file so it continues to resolve correctly. Existing settings and YAML comments are preserved. When lint is enabled, the wizard lets you select lint rules together, then choose error or warning for each enabled rule. Comment exceptions and other spelling settings can be edited directly in YAML.
+Run `cuke configure` in a terminal to create or edit a YAML configuration interactively. The wizard takes you through checks and, if spelling is enabled, its dictionary path, English specification language and optional language overrides. Use the arrow keys and space bar to choose options. The dictionary path is relative to the working directory and defaults to `spellchecker`; the wizard stores it relative to the configuration file so it continues to resolve correctly. Existing settings and YAML comments are preserved. When lint is enabled, the wizard presents lint rules and name rules separately. For each group, select enabled rules and then select which ones are warnings; the others are errors. Comment exceptions and other spelling settings can be edited directly in YAML.
 
 The wizard shows the relationship between content, the shared table setting, and the separate step-table and Examples-table overrides. The selections are independent: a broader setting supplies a default, and a more specific selection overrides it. Table headers use the specification language unless a table-header language override is configured.
 
@@ -99,7 +99,6 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `feature-description` | off | Require a Feature description. |
 | `duplicate-scenario-name` | off | Flag repeated nonempty Scenario and Outline names within a feature, including Rules. Comparison is case-sensitive. |
 | `name-capitalization` | off | Check the first letter of Feature and Scenario names. |
-| `name-length` | off | Check the length of Feature and Scenario names. |
 | `feature-filename` | off | Compare the Feature name with the feature filename. |
 | `examples-name` | off | Require a name for each Examples block. |
 | `examples-table` | off | Require a header and at least one body row in each Examples block. |
@@ -124,9 +123,9 @@ lint:
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
 
-When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can also be set in the wizard. Each Examples block is checked separately for unused columns.
+When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can be set in YAML. Each Examples block is checked separately for unused columns.
 
-Set `lint.nameCapitalization` to `upper` (default) or `lower`; it checks the first Unicode letter in each name. `lint.minimumNameLength` and `lint.maximumNameLength` are inclusive character limits, defaulting to 1 and 120. They must be positive integers and the minimum cannot exceed the maximum. The wizard offers these settings when the associated rules are enabled.
+Set `lint.nameCapitalization` to `upper` (default) or `lower`; it checks the first Unicode letter in each name. The wizard offers this setting when the rule is enabled.
 
 `lint.filenameNormalization` controls `feature-filename`: `kebab-case` (default) and `snake_case` lowercase both the title and filename, normalize Unicode to NFC, and replace runs of non-alphanumeric characters with the respective separator; `exact` compares the title and filename literally. The `.feature` extension and directory are excluded. The wizard offers the same choices.
 
