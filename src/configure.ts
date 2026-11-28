@@ -107,6 +107,13 @@ export async function configure(args: string[]): Promise<void> {
       })) : 'off';
       if (severity !== currentSeverity) { document.setIn(['lint', 'rules', name], severity); changed = true; }
     }
+    if (enabled.includes('minimum-examples')) {
+      const currentMinimum = current.lint?.minimumExampleRows ?? 2;
+      const minimum = Number(answer(await p.text({ message: 'Minimum Examples body rows per Scenario Outline', initialValue: String(currentMinimum),
+        validate: value => value && /^[1-9]\d*$/u.test(value) && Number.isSafeInteger(Number(value)) ? undefined : 'Enter a positive integer.',
+      })));
+      if (minimum !== currentMinimum) { document.setIn(['lint', 'minimumExampleRows'], minimum); changed = true; }
+    }
   }
   if (checks.includes('spell')) {
     const initialDictionary = current.dictionary ? relative(process.cwd(), current.dictionary) || '.' : 'spellchecker';

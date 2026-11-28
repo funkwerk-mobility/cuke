@@ -16,9 +16,14 @@ export const lintRules = {
   'use-conjunction': { label: 'Conjunctions between steps of the same kind', defaultSeverity: 'off' },
   'background-given': { label: 'Only Given steps in Backgrounds', defaultSeverity: 'off' },
   'use-background': { label: 'Repeated Given chains', defaultSeverity: 'off' },
+  'examples-name': { label: 'Examples block names', defaultSeverity: 'off' },
+  'examples-table': { label: 'Examples table headers and rows', defaultSeverity: 'off' },
+  'outline-examples': { label: 'Scenario Outlines without Examples', defaultSeverity: 'off' },
+  'minimum-examples': { label: 'Minimum Examples rows', defaultSeverity: 'off' },
+  'unused-example-variable': { label: 'Unused Examples columns', defaultSeverity: 'off' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[] };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig): void {
   const lines = source.split(/\r?\n/u);
@@ -174,7 +179,26 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       reporter.report({ path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, message: `Scenario has no steps${hint}` });
     }
     for (const step of node.steps) checkQuotes([{ text: lines[step.location.line - 1] ?? '', line: step.location.line }]);
-    for (const example of node.examples) description(example);
+    checkExamples(node);
+  }
+  function checkExamples(node: import('@cucumber/messages').Scenario): void {
+    const isOutline = dialect?.scenarioOutline.includes(node.keyword) || node.examples.length > 0;
+    if (isOutline) {
+      if (!node.examples.length) report('outline-examples', node.location, 'Scenario Outline has no Examples');
+      const count = node.examples.reduce((total, example) => total + example.tableBody.length, 0);
+      const minimum = config?.minimumExampleRows ?? 2;
+      if (count < minimum) report('minimum-examples', node.location, `Scenario Outline has ${count} example rows; expected at least ${minimum}`);
+    }
+    const usedText = [node.name, ...node.steps.flatMap(step => [step.text, step.docString?.content ?? '', step.docString?.mediaType ?? '', ...step.dataTable?.rows.flatMap(row => row.cells.map(cell => cell.value)) ?? []])].join('\n');
+    const used = new Set(Array.from(usedText.matchAll(/<([^<>]+)>/gu), match => match[1]));
+    for (const example of node.examples) {
+      description(example);
+      for (const cell of example.tableHeader?.cells ?? []) {
+        if (!used.has(cell.value)) report('unused-example-variable', cell.location, `Examples column "${cell.value}" is not used in the Scenario Outline`);
+      }
+      if (!example.name.trim()) report('examples-name', example.location, 'Examples block has no name');
+      if (!example.tableHeader || !example.tableBody.length) report('examples-table', example.location, 'Examples table needs a header and at least one body row');
+    }
   }
   function background(node: import('@cucumber/messages').Background): void {
     description(node);

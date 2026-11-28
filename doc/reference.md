@@ -94,6 +94,11 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `use-conjunction` | off | Require a conjunction between consecutive steps of the same kind. |
 | `background-given` | off | Require Background steps to be Given steps or their conjunctions. |
 | `use-background` | off | Flag Given prefixes shared by all sibling scenarios or repeated from an applicable Background. |
+| `examples-name` | off | Require a name for each Examples block. |
+| `examples-table` | off | Require a header and at least one body row in each Examples block. |
+| `outline-examples` | off | Require Examples blocks in Scenario Outlines. |
+| `minimum-examples` | off | Require a minimum number of body rows across an outline's Examples blocks. |
+| `unused-example-variable` | off | Flag Examples header columns unused by the outline name, steps, step tables and docstrings. |
 
 Configure individual severities as `off`, `warning`, or `error`. Additional comment exceptions are regular expressions matched against the comment, including its `#` and excluding leading whitespace:
 
@@ -105,11 +110,14 @@ lint:
     unterminated-quote: error
     empty-scenario: error
     keyword-in-prose: warning
+  minimumExampleRows: 2
   commentExceptions:
     - '^# TODO:'
 ```
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
+
+When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can also be set in the wizard. Each Examples block is checked separately for unused columns.
 
 Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.
 
