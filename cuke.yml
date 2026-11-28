@@ -44,6 +44,12 @@ spell:
 lint:
   # Each rule accepts off, warning, or error.
   rules:
+    spelling-option: warning
+    duplicate-tag: error
+    superfluous-tag: error
+    homogeneous-tag: warning
+    restricted-tag: off
+    obsolete-tag: off
     comment: warning
     unterminated-quote: error
     empty-scenario: error
@@ -72,4 +78,6 @@ lint:
   nameCapitalization: upper # Or lower
   filenameNormalization: kebab-case # Or snake_case, exact
   minimumExampleRows: 2
+  # restrictedTags: ['@blocked']
+  # obsoleteTags: ['@old']
   # commentExceptions: ['^# TODO:']

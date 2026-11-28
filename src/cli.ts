@@ -72,7 +72,7 @@ async function check(inputs: string[], checks: Check[], dictionary: string | und
         }
         if (checks.includes('lint')) {
           if (verbose) reporter.progress(`Checking lint: ${path}`);
-          checkLint(document, source, path, reporter, lint);
+          checkLint(document, source, path, reporter, lint, checks.includes('spell'));
         }
         if (checks.includes('spell')) {
           if (verbose) reporter.progress(`Checking spelling: ${path}`);

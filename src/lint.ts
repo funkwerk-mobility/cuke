@@ -2,6 +2,7 @@ import { basename } from 'node:path';
 import { dialects } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
 import type { Reporter } from './diagnostics.js';
+import { tagPolicy } from './spelling-tags.js';
 
 export type Severity = 'off' | 'warning' | 'error';
 export const lintRules = {
@@ -28,11 +29,83 @@ export const lintRules = {
   'outline-examples': { label: 'Scenario Outlines without Examples', defaultSeverity: 'off' },
   'minimum-examples': { label: 'Minimum Examples rows', defaultSeverity: 'off' },
   'unused-example-variable': { label: 'Unused Examples columns', defaultSeverity: 'off' },
+  'duplicate-tag': { label: 'Duplicate tags', defaultSeverity: 'off' },
+  'restricted-tag': { label: 'Restricted tags', defaultSeverity: 'off' },
+  'obsolete-tag': { label: 'Obsolete tags', defaultSeverity: 'off' },
+  'superfluous-tag': { label: 'Inherited tags repeated on children', defaultSeverity: 'off' },
+  'homogeneous-tag': { label: 'Tags shared by all siblings', defaultSeverity: 'off' },
+  'spelling-option': { label: 'Invalid spelling tags', defaultSeverity: 'warning' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case' };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; restrictedTags?: string[]; obsoleteTags?: string[] };
 
-export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig): void {
+export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig, spellEnabled = false): void {
+  const tagSeverity = config?.rules?.['spelling-option'] ?? lintRules['spelling-option'].defaultSeverity;
+  function validateTags(tags: readonly import('@cucumber/messages').Tag[], feature = false): void {
+    if (!spellEnabled && tagSeverity === 'off') return;
+    tagPolicy(tags, (tag, message) => reporter.report({ category: spellEnabled ? 'spell' : 'lint', path, ...tag.location, rule: 'spelling-option', severity: spellEnabled ? 'error' : tagSeverity as 'warning' | 'error', message: `${message}: ${tag.name}` }), feature);
+  }
+  if (document.feature) {
+    validateTags(document.feature.tags, true);
+    function scenarioTagsForValidation(scenario: import('@cucumber/messages').Scenario): void {
+      validateTags(scenario.tags);
+      for (const examples of scenario.examples) validateTags(examples.tags);
+    }
+    for (const child of document.feature.children) {
+      if (child.scenario) scenarioTagsForValidation(child.scenario);
+      if (child.rule) {
+        validateTags(child.rule.tags);
+        for (const nested of child.rule.children) if (nested.scenario) scenarioTagsForValidation(nested.scenario);
+      }
+    }
+  }
+  type Tagged = { tags: readonly import('@cucumber/messages').Tag[] };
+  function checkTags(node: Tagged, inherited: Set<string>): Set<string> {
+    const local = new Set<string>();
+    for (const tag of node.tags) {
+      function finding(rule: LintRule, message: string): void {
+        const severity = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
+        if (severity !== 'off') reporter.report({ category: 'lint', path, ...tag.location, rule, severity, message });
+      }
+      if (local.has(tag.name)) finding('duplicate-tag', `Duplicate tag: ${tag.name}`);
+      if (inherited.has(tag.name)) finding('superfluous-tag', `Tag already inherited: ${tag.name}`);
+      if (config?.restrictedTags?.includes(tag.name)) finding('restricted-tag', `Restricted tag: ${tag.name}`);
+      if (config?.obsoleteTags?.includes(tag.name)) finding('obsolete-tag', `Obsolete tag: ${tag.name}`);
+      local.add(tag.name);
+    }
+    return new Set([...inherited, ...local]);
+  }
+  function homogeneous(nodes: readonly Tagged[]): void {
+    if (nodes.length < 2) return;
+    const level = config?.rules?.['homogeneous-tag'] ?? lintRules['homogeneous-tag'].defaultSeverity;
+    if (level === 'off') return;
+    const common = new Set(nodes[0].tags.map(tag => tag.name));
+    for (const node of nodes.slice(1)) for (const name of common) if (!node.tags.some(tag => tag.name === name)) common.delete(name);
+    for (const name of common) {
+      if (name.startsWith('@spell.') || name.startsWith('@spell=') || name.startsWith('@spellchecker-') || /^@spell-(?:prose|content|quotes|tables|dataTables|examples|docStrings)=/u.test(name) || name.startsWith('@step-data-table-header')) continue;
+      const tag = nodes[0].tags.find(item => item.name === name)!;
+      reporter.report({ category: 'lint', path, ...tag.location, rule: 'homogeneous-tag', severity: level, message: `Tag ${name} appears on all siblings; consider moving it to their parent` });
+    }
+  }
+  if (document.feature) {
+    function scenario(node: import('@cucumber/messages').Scenario, inherited: Set<string>): void {
+      const tags = checkTags(node, inherited);
+      homogeneous(node.examples);
+      for (const example of node.examples) checkTags(example, tags);
+    }
+    const featureTags = checkTags(document.feature, new Set());
+    const siblings: Tagged[] = document.feature.children.flatMap<Tagged>(child => child.scenario ? [child.scenario] : child.rule ? [child.rule] : []);
+    homogeneous(siblings);
+    for (const child of document.feature.children) {
+      if (child.scenario) scenario(child.scenario, featureTags);
+      if (child.rule) {
+        const ruleTags = checkTags(child.rule, featureTags);
+        const scenarios = child.rule.children.flatMap(item => item.scenario ? [item.scenario] : []);
+        homogeneous(scenarios);
+        for (const nested of scenarios) scenario(nested, ruleTags);
+      }
+    }
+  }
   const lines = source.split(/\r?\n/u);
   const severity = config?.rules?.comment ?? lintRules.comment.defaultSeverity;
   const exceptions = (config?.commentExceptions ?? []).map(pattern => new RegExp(pattern, 'u'));

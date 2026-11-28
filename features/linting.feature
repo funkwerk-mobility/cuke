@@ -381,3 +381,93 @@ Feature: Lint a feature file
     Then lint reports:
       | line | severity | rule             |
       | 1    | error    | feature-filename |
+
+  Scenario: Reject an invalid spelling tag
+    Given a feature file containing:
+      """
+      @spell.quotse=de
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "spelling-option" is set to "warning"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule            |
+      | 1    | warning  | spelling-option |
+
+  Scenario: Find duplicate tags
+    Given a feature file containing:
+      """
+      @tasty @tasty
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "duplicate-tag" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule          |
+      | 1    | error    | duplicate-tag |
+
+  Scenario: Find inherited tags repeated on a Scenario
+    Given a feature file containing:
+      """
+      @tasty
+      Feature: Eating cucumbers
+        @tasty
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "superfluous-tag" is set to "error"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule            |
+      | 3    | error    | superfluous-tag |
+
+  Scenario: Find tags shared by all Scenarios
+    Given a feature file containing:
+      """
+      Feature: Eating cucumbers
+        @tasty
+        Scenario: Eating
+          Given there are 12 cucumbers
+        @tasty
+        Scenario: Sharing
+          Given there are 20 cucumbers
+      """
+    And the lint rule "homogeneous-tag" is set to "warning"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule            |
+      | 2    | warning  | homogeneous-tag |
+
+  Scenario: Restrict a tag
+    Given a feature file containing:
+      """
+      @blocked
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "restricted-tag" is set to "error"
+    And the lint setting "restrictedTags" contains "@blocked"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule           |
+      | 1    | error    | restricted-tag |
+
+  Scenario: Find an obsolete tag
+    Given a feature file containing:
+      """
+      @old
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "obsolete-tag" is set to "warning"
+    And the lint setting "obsoleteTags" contains "@old"
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule         |
+      | 1    | warning  | obsolete-tag |

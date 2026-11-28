@@ -3,11 +3,17 @@ export type OutputFormat = 'human' | 'json';
 
 export class Reporter {
   private findings: Diagnostic[] = [];
+  private spellingOptions = new Set<string>();
   private total = 0;
   private errors = 0;
   private fixes: string[] = [];
   constructor(private format: OutputFormat, private limit: number) {}
   report(finding: Diagnostic): void {
+    if (finding.rule === 'spelling-option') {
+      const key = JSON.stringify([finding.path, finding.line, finding.column]);
+      if (this.spellingOptions.has(key)) return;
+      this.spellingOptions.add(key);
+    }
     this.total++;
     if (finding.severity === 'error') this.errors++;
     if (this.format === 'json' || this.findings.length < this.limit) this.findings.push(finding);
