@@ -14,7 +14,7 @@ import { configure, rememberedConfiguration } from './configure.js';
 function report(reporter: Reporter, path: string, error: unknown): void {
   if (error instanceof UnsafeFormattingError) {
     const source = readFileSync(path, 'utf8');
-    reporter.report({ path, ...formattingDifference(source, error.formatted), message: error.message, rule: 'format-safety', severity: 'error' });
+    reporter.report({ path, ...formattingDifference(source, error.formatted), message: error.message, category: 'format', rule: 'format-safety', severity: 'error' });
   } else if (error instanceof Errors.GherkinException) {
     if (error.errors) {
       for (const child of error.errors) report(reporter, path, child);
@@ -67,7 +67,7 @@ async function check(inputs: string[], checks: Check[], dictionary: string | und
           const formatted = formatFeature(source, document, tagLayout, { printWidth, tabWidth, useTabs });
           if (formatted !== source) {
             if (fix) { writeFileSync(path, formatted); reporter.fixed(`Formatted: ${path}`); source = formatted; document = parser.parse(source); }
-            else reporter.report({ path, ...formattingDifference(source, formatted), rule: 'format', severity: 'error' });
+            else reporter.report({ path, ...formattingDifference(source, formatted), category: 'format', rule: 'format', severity: 'error' });
           }
         }
         if (checks.includes('lint')) {

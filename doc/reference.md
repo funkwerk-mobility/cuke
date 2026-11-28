@@ -26,7 +26,7 @@ cuke check --limit 25 features/
 cuke check --json features/
 ```
 
-The limit is a nonnegative integer; zero hides all terminal diagnostic details. `--json` writes one JSON object to standard output with `diagnostics`, `total`, and `fixes`. JSON output includes all diagnostics regardless of the display limit. Each diagnostic contains `rule` and `severity`, plus `word` for spelling findings; file-specific findings also include `path` and, where available, `line` and `column`. JSON diagnostics do not contain messages. `fixes` contains human-readable descriptions of applied changes. In JSON mode verbose progress goes to standard error, keeping standard output machine-readable. JSON output is emitted even when there are no findings.
+The limit is a nonnegative integer; zero hides all terminal diagnostic details. `--json` writes one JSON object to standard output with `diagnostics`, `total`, and `fixes`. JSON output includes all diagnostics regardless of the display limit. Each diagnostic contains `rule` and `severity`, a `category` (`format`, `lint`, or `spell`) for check-specific findings, plus `word` for spelling findings; file-specific findings also include `path` and, where available, `line` and `column`. JSON diagnostics do not contain messages. `fixes` contains human-readable descriptions of applied changes. In JSON mode verbose progress goes to standard error, keeping standard output machine-readable. JSON output is emitted even when there are no findings.
 
 ## Configuration
 
@@ -218,3 +218,7 @@ Compatible `dictionary-*` Hunspell packages declared as runtime dependencies are
 The dictionaries have separate licenses; see [third-party dictionary notices](../THIRD_PARTY_NOTICES.md) for licenses, source locations and distribution notes.
 
 *This project was developed by humans with the assistance of AI tools, including OpenAI Codex.*
+
+### HTML report
+
+Serve `report.html` alongside `report.json` to browse check results grouped by directory and feature file. Generate the JSON with `cuke check --json features/ > report.json`; the command exits unsuccessfully when errors are found, so CI must still publish the report on failure. To load a different report, use a URL such as `report.html?report=other.json`. When automatic loading fails, for example because a browser blocks access to neighbouring files from a `file:` URL, select the JSON file in the page.

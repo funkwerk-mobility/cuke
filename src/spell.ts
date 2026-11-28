@@ -26,7 +26,7 @@ function tagPolicy(tags: readonly Tag[], file: string, reporter: Reporter, repor
   const result: Scope = {};
   function invalid(tag: Tag, message: string): void {
     if (!reportErrors) return;
-    reporter.report({ path: file, line: tag.location.line, column: tag.location.column ?? 1, rule: 'spelling-option', severity: 'error', message: `${message}: ${tag.name}` });
+    reporter.report({ category: 'spell', path: file, line: tag.location.line, column: tag.location.column ?? 1, rule: 'spelling-option', severity: 'error', message: `${message}: ${tag.name}` });
   }
   for (const tag of tags) {
     if (tag.name.startsWith('@step-data-table-header')) {
@@ -153,7 +153,7 @@ export class SpellingFixes {
       }
       groups.set(candidate.path, [...(groups.get(candidate.path) ?? []), candidate]);
     }
-    if (missingDictionary) this.reporter.report({ rule: 'missing-dictionary', severity: 'error', message: 'Cannot fix spelling without a custom dictionary.' });
+    if (missingDictionary) this.reporter.report({ category: 'spell', rule: 'missing-dictionary', severity: 'error', message: 'Cannot fix spelling without a custom dictionary.' });
     for (const [path, candidates] of groups) {
       try {
         const original = existsSync(path) ? readFileSync(path, 'utf8') : '';
@@ -175,7 +175,7 @@ export class SpellingFixes {
           for (const word of added) this.reporter.fixed(`Added ${word} to ${path}`);
         }
       } catch (error) {
-        this.reporter.report({ path, rule: 'dictionary-write', severity: 'error', message: error instanceof Error ? error.message : String(error) });
+        this.reporter.report({ category: 'spell', path, rule: 'dictionary-write', severity: 'error', message: error instanceof Error ? error.message : String(error) });
       }
     }
   }
@@ -242,7 +242,7 @@ export async function checkSpelling(feature: Feature | undefined, source: string
         fixes.add({ location, word, path });
         return;
       }
-      reporter.report({ path: file, line, column: column + (positions?.[offset] ?? offset), rule: forbidden ? 'forbidden-word' : 'unknown-word', severity: 'error', message: `${forbidden ? 'forbidden' : 'unknown'} word: ${word}`, word });
+      reporter.report({ category: 'spell', path: file, line, column: column + (positions?.[offset] ?? offset), rule: forbidden ? 'forbidden-word' : 'unknown-word', severity: 'error', message: `${forbidden ? 'forbidden' : 'unknown'} word: ${word}`, word });
     }
     const issues = await validateText(normalized, entry.settings);
     for (const match of invalid) diagnostic(match.index, value.slice(match.index, match.index + match[0].length), issues.some(issue => issue.isFlagged && issue.offset >= match.index && issue.offset < match.index + match[0].length));

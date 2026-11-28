@@ -39,7 +39,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   if (severity !== 'off') for (const comment of document.comments ?? []) {
     const text = comment.text.trimStart();
     if (/^#\s*language\s*:/u.test(text) || /^#\s*style:\s*column-header\s*$/u.test(text) || exceptions.some(pattern => pattern.test(text))) continue;
-    reporter.report({ path, line: comment.location.line, column: (lines[comment.location.line - 1]?.indexOf('#') ?? 0) + 1, rule: 'comment', severity, message: 'Avoid comments' });
+    reporter.report({ category: 'lint', path, line: comment.location.line, column: (lines[comment.location.line - 1]?.indexOf('#') ?? 0) + 1, rule: 'comment', severity, message: 'Avoid comments' });
   }
   const tagLines = new Set<number>();
   const featureTags = document.feature;
@@ -67,7 +67,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     const column = marker.index + 2;
     const comment = text.slice(column - 1);
     if (/^#\s*language\s*:/u.test(comment) || /^#\s*style:\s*column-header\s*$/u.test(comment) || exceptions.some(pattern => pattern.test(comment))) continue;
-    reporter.report({ path, line, column, rule: 'comment', severity, message: 'Avoid comments' });
+    reporter.report({ category: 'lint', path, line, column, rule: 'comment', severity, message: 'Avoid comments' });
   }
   const dialect = dialects[document.feature?.language ?? 'en'];
   const headers = dialect ? [...dialect.feature, ...dialect.background, ...dialect.rule, ...dialect.scenario, ...dialect.scenarioOutline, ...dialect.examples] : [];
@@ -86,7 +86,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
         opening = opening ? undefined : { line: part.line, column: Array.from(part.text.slice(0, i)).length + 1 };
       }
     }
-    if (opening) reporter.report({ path, ...opening, rule: 'unterminated-quote', severity: quoteSeverity, message: 'Unterminated double quotation' });
+    if (opening) reporter.report({ category: 'lint', path, ...opening, rule: 'unterminated-quote', severity: quoteSeverity, message: 'Unterminated double quotation' });
   }
   function description(node: { location: { line: number }; description: string }): void {
     if (!node.description) return;
@@ -102,7 +102,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (proseSeverity !== 'off') for (const part of parts) {
       const text = part.text.trimStart();
       const keyword = headers.find(value => text.startsWith(`${value}:`)) ?? steps.find(value => text.startsWith(value));
-      if (keyword) reporter.report({ path, line: part.line, column: part.text.length - text.length + 1, rule: 'keyword-in-prose', severity: proseSeverity, message: `Gherkin keyword ${keyword.trim()} at the start of prose` });
+      if (keyword) reporter.report({ category: 'lint', path, line: part.line, column: part.text.length - text.length + 1, rule: 'keyword-in-prose', severity: proseSeverity, message: `Gherkin keyword ${keyword.trim()} at the start of prose` });
     }
   }
   type Step = import('@cucumber/messages').Step;
@@ -117,7 +117,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   }
   function report(rule: LintRule, location: { line: number; column?: number }, message: string): void {
     const level = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
-    if (level !== 'off') reporter.report({ path, ...location, rule, severity: level, message });
+    if (level !== 'off') reporter.report({ category: 'lint', path, ...location, rule, severity: level, message });
   }
   function checkSteps(steps: readonly Step[], isBackground: boolean): void {
     let phase: Phase | undefined;
@@ -196,7 +196,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     const emptySeverity = config?.rules?.['empty-scenario'] ?? lintRules['empty-scenario'].defaultSeverity;
     if (!node.steps.length && emptySeverity !== 'off') {
       const hint = next && (next.location.column ?? 1) > (node.location.column ?? 1) ? `; line ${next.location.line}: ${next.keyword} may be prose` : '';
-      reporter.report({ path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, message: `Scenario has no steps${hint}` });
+      reporter.report({ category: 'lint', path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, message: `Scenario has no steps${hint}` });
     }
     for (const step of node.steps) checkQuotes([{ text: lines[step.location.line - 1] ?? '', line: step.location.line }]);
     checkExamples(node);
