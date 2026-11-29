@@ -130,3 +130,35 @@ test('checks Examples titles and descriptions', () => {
   assert.match(result.stderr, /sample\.feature:4:15:.*acount/);
   assert.match(result.stderr, /sample\.feature:5:10:.*acount/);
 });
+
+test('a direct dictionary remains isolated to the feature language across scenario overrides', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'custom.dic'), 'florple\n');
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Example
+      Scenario: English
+        Given florple
+      @spell.specification=de
+      Scenario: German
+        Given florple
+      Scenario: English again
+        Given florple
+  `);
+  const result = run(dir, '--dictionary', 'custom.dic', '--json', 'sample.feature');
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'florple').map(item => item.line), [6]);
+});
+
+test('a feature-level specification override sets the direct dictionary language', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'custom.dic'), 'florple\n');
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    @spell.specification=de
+    Feature: florple
+      @spell.specification=en
+      Scenario: Example
+        Given florple
+  `);
+  const result = run(dir, '--dictionary', 'custom.dic', '--json', 'sample.feature');
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'florple').map(item => item.line), [5]);
+});

@@ -1,5 +1,5 @@
 import { test, assert } from 'vitest';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { workspace, run, outdent } from './fixtures.mjs';
 
@@ -92,6 +92,10 @@ test('reports configuration errors as JSON when JSON output was selected', () =>
   const report = JSON.parse(result.stdout);
   assert.strictEqual(report.diagnostics[0].rule, 'configuration-error');
   assert.notProperty(report.diagnostics[0], 'message');
+  assert.strictEqual(report.diagnostics[0].reason, 'invalid-setting');
+  assert.strictEqual(report.diagnostics[0].setting, 'diagnostics.limit');
+  assert.strictEqual(report.diagnostics[0].constraint, 'nonnegative-integer');
+  assert.strictEqual(report.diagnostics[0].value, -1);
 });
 
 test('reports argument errors as JSON even when the format option follows them', () => {
@@ -128,4 +132,20 @@ test('JSON identifies format, lint and spelling diagnostics by category', () => 
   for (const [rule, category] of [['format', 'format'], ['comment', 'lint'], ['unknown-word', 'spell']]) {
     assert.strictEqual(diagnostics.find(item => item.rule === rule)?.category, category);
   }
+});
+
+test('JSON distinguishes command arguments, configuration files and input failures structurally', () => {
+  const dir = workspace();
+  const unknown = JSON.parse(run(dir, '--bogus', '--json').stdout).diagnostics[0];
+  assert.deepEqual(unknown, { rule: 'configuration-error', severity: 'error', reason: 'unknown-option', option: '--bogus' });
+  const missing = JSON.parse(run(dir, '--config', 'missing.yml', '--json').stdout).diagnostics[0];
+  assert.strictEqual(missing.reason, 'configuration-read');
+  assert.strictEqual(missing.configFile, join(realpathSync(dir), 'missing.yml'));
+  assert.strictEqual(missing.systemCode, 'ENOENT');
+  assert.notProperty(missing, 'message');
+  const input = JSON.parse(run(dir, '--json', 'missing.feature').stdout).diagnostics[0];
+  assert.strictEqual(input.reason, 'filesystem');
+  assert.strictEqual(input.systemCode, 'ENOENT');
+  assert.strictEqual(input.path, 'missing.feature');
+  assert.notProperty(input, 'message');
 });

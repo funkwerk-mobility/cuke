@@ -56,21 +56,28 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (!spellEnabled && tagSeverity === 'off') return;
     tagPolicy(tags, (tag, message) => reporter.report({ category: spellEnabled ? 'spell' : 'lint', path, ...tag.location, rule: 'spelling-option', severity: spellEnabled ? 'error' : tagSeverity as 'warning' | 'error', message: `${message}: ${tag.name}` }), feature);
   }
+  type Tagged = { tags: readonly import('@cucumber/messages').Tag[] };
+  type TagScope = { node: Tagged; ancestors: Tagged[]; siblings?: Tagged[]; feature?: boolean };
+  const scopes: TagScope[] = [];
   if (document.feature) {
-    validateTags(document.feature.tags, true);
-    function scenarioTagsForValidation(scenario: import('@cucumber/messages').Scenario): void {
-      validateTags(scenario.tags);
-      for (const examples of scenario.examples) validateTags(examples.tags);
+    const feature = document.feature;
+    function scenario(node: import('@cucumber/messages').Scenario, ancestors: Tagged[]): void {
+      scopes.push({ node, ancestors, siblings: [...node.examples] });
+      for (const example of node.examples) scopes.push({ node: example, ancestors: [...ancestors, node] });
     }
-    for (const child of document.feature.children) {
-      if (child.scenario) scenarioTagsForValidation(child.scenario);
+    const children = feature.children.flatMap<Tagged>(child => child.scenario ? [child.scenario] : child.rule ? [child.rule] : []);
+    scopes.push({ node: feature, ancestors: [], siblings: children, feature: true });
+    for (const child of feature.children) {
+      if (child.scenario) scenario(child.scenario, [feature]);
       if (child.rule) {
-        validateTags(child.rule.tags);
-        for (const nested of child.rule.children) if (nested.scenario) scenarioTagsForValidation(nested.scenario);
+        const rule = child.rule;
+        const scenarios = rule.children.flatMap(item => item.scenario ? [item.scenario] : []);
+        scopes.push({ node: rule, ancestors: [feature], siblings: scenarios });
+        for (const nested of scenarios) scenario(nested, [feature, rule]);
       }
     }
   }
-  type Tagged = { tags: readonly import('@cucumber/messages').Tag[] };
+  for (const scope of scopes) validateTags(scope.node.tags, scope.feature);
   function checkTags(node: Tagged, inherited: Set<string>): Set<string> {
     const local = new Set<string>();
     const available = new Set([...inherited, ...node.tags.map(tag => tag.name)]);
@@ -111,24 +118,10 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
       reporter.report({ category: 'lint', path, ...tag.location, rule: 'homogeneous-tag', severity: level, message: `Tag ${name} appears on all siblings; consider moving it to their parent` });
     }
   }
-  if (document.feature) {
-    function scenario(node: import('@cucumber/messages').Scenario, inherited: Set<string>): void {
-      const tags = checkTags(node, inherited);
-      homogeneous(node.examples);
-      for (const example of node.examples) checkTags(example, tags);
-    }
-    const featureTags = checkTags(document.feature, new Set());
-    const siblings: Tagged[] = document.feature.children.flatMap<Tagged>(child => child.scenario ? [child.scenario] : child.rule ? [child.rule] : []);
-    homogeneous(siblings);
-    for (const child of document.feature.children) {
-      if (child.scenario) scenario(child.scenario, featureTags);
-      if (child.rule) {
-        const ruleTags = checkTags(child.rule, featureTags);
-        const scenarios = child.rule.children.flatMap(item => item.scenario ? [item.scenario] : []);
-        homogeneous(scenarios);
-        for (const nested of scenarios) scenario(nested, ruleTags);
-      }
-    }
+  for (const scope of scopes) {
+    const inherited = new Set(scope.ancestors.flatMap(node => node.tags.map(tag => tag.name)));
+    checkTags(scope.node, inherited);
+    if (scope.siblings) homogeneous(scope.siblings);
   }
   const lines = source.split(/\r?\n/u);
   const severity = config?.rules?.comment ?? lintRules.comment.defaultSeverity;
@@ -138,25 +131,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (/^#\s*language\s*:/u.test(text) || /^#\s*style:\s*column-header\s*$/u.test(text) || exceptions.some(pattern => pattern.test(text))) continue;
     reporter.report({ category: 'lint', path, line: comment.location.line, column: (lines[comment.location.line - 1]?.indexOf('#') ?? 0) + 1, rule: 'comment', severity, message: 'Avoid comments' });
   }
-  const tagLines = new Set<number>();
-  const featureTags = document.feature;
-  function addTags(tags: readonly { location: { line: number } }[]): void {
-    for (const tag of tags) tagLines.add(tag.location.line);
-  }
-  function scenarioTags(scenario: import('@cucumber/messages').Scenario): void {
-    addTags(scenario.tags);
-    for (const example of scenario.examples) addTags(example.tags);
-  }
-  if (featureTags) {
-    addTags(featureTags.tags);
-    for (const child of featureTags.children) {
-      if (child.scenario) scenarioTags(child.scenario);
-      if (child.rule) {
-        addTags(child.rule.tags);
-        for (const nested of child.rule.children) if (nested.scenario) scenarioTags(nested.scenario);
-      }
-    }
-  }
+  const tagLines = new Set(scopes.flatMap(scope => scope.node.tags.map(tag => tag.location.line)));
   if (severity !== 'off') for (const line of tagLines) {
     const text = lines[line - 1] ?? '';
     const marker = /\s#/u.exec(text);

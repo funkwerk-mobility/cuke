@@ -105,6 +105,7 @@ export async function checkSpelling(feature: Feature | undefined, source: string
   const featureScope = spellingTags(feature.tags, file, reporter, !fixes, true);
   stepTableHeader = featureScope.stepHeader ?? stepTableHeader;
   const configuredDefaultLocale = defaultLocale;
+  const featureLocale = featureScope.specificationLocale ? configuredLocale(featureScope.specificationLocale, config) : configuredDefaultLocale;
   function specification(scopes: Scope[]): Policy {
     defaultLocale = scopes.reduce((value, scope) => scope.specificationLocale ? configuredLocale(scope.specificationLocale, config) : value, configuredDefaultLocale);
     let result: Policy = { locale: defaultLocale };
@@ -140,7 +141,7 @@ export async function checkSpelling(feature: Feature | undefined, source: string
         }
         for (const sharedFile of sharedFiles) words.push(...readWords(join(dictionaryDir, sharedFile)));
       } else {
-        if (dictionaryDir && selectedLocales.includes(defaultLocale)) words.push(...readWords(dictionaryDir));
+        if (dictionaryDir && selectedLocales.includes(featureLocale)) words.push(...readWords(dictionaryDir));
       }
       const settings = { dictionaryDefinitions: definitions, dictionaries: selectedLocales.filter(locale => !locales[locale].hunspell), minWordLength: 2, words: words.filter(word => !word.startsWith('!')), flagWords: words.filter(word => word.startsWith('!')).map(word => word.slice(1)) };
       entry = { settings, dictionary: await getDictionary(settings) };

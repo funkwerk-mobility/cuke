@@ -4,11 +4,10 @@ import { join } from 'node:path';
 import { AstBuilder, Errors, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
 import type { Feature } from '@cucumber/messages';
-import { prettierFallback, resolveConfiguration, type Check } from './config.js';
-import type { SpellConfig } from './policies.js';
-import { Reporter, type OutputFormat } from './diagnostics.js';
-import { formatFeature, UnsafeFormattingError, type TagLayout } from './format.js';
-import { checkLint, type LintConfig } from './lint.js';
+import { prettierFallback, resolveConfiguration, type Configuration } from './config.js';
+import { DetailedError, Reporter, type OutputFormat } from './diagnostics.js';
+import { formatFeature, UnsafeFormattingError } from './format.js';
+import { checkLint } from './lint.js';
 import { configure, rememberedConfiguration } from './configure.js';
 
 function report(reporter: Reporter, path: string, error: unknown): void {
@@ -24,7 +23,8 @@ function report(reporter: Reporter, path: string, error: unknown): void {
       reporter.report({ path, line, column, rule: 'parse-error', severity: 'error', message: error.message.replace(/^\(\d+:\d+\):\s*/, '') });
     }
   } else {
-    reporter.report({ path, rule: 'input-error', severity: 'error', message: error instanceof Error ? error.message : String(error) });
+    const systemCode = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+    reporter.report({ path, rule: 'input-error', severity: 'error', message: error instanceof Error ? error.message : String(error), ...(systemCode ? { reason: 'filesystem', systemCode } : {}) });
   }
 }
 
@@ -42,7 +42,8 @@ function formattingDifference(source: string, formatted: string): { line: number
   return { line: index + 1, column: column + 1, message: 'Formatting differs here' };
 }
 
-async function check(inputs: string[], checks: Check[], dictionary: string | undefined, verbose: boolean, fix: boolean, reporter: Reporter, policies?: SpellConfig, stepTableHeader = false, tagLayout: TagLayout = 'preserve', printWidth = 120, tabWidth = 2, useTabs = false, lint?: LintConfig): Promise<void> {
+async function check(inputs: string[], config: Configuration, verbose: boolean, fix: boolean, reporter: Reporter): Promise<void> {
+  const { checks, dictionary, spell: policies, stepTableHeader = false, tagLayout = 'preserve', printWidth = 120, tabWidth = 2, useTabs = false, lint } = config;
   let spelling: typeof import('./spell.js') | undefined;
   let fixes: import('./spell.js').SpellingFixes | undefined;
   const checked: { feature?: Feature; source: string; path: string }[] = [];
@@ -144,14 +145,14 @@ if (process.argv[2] === 'configure') {
       else if (arg === '--json') format = 'json';
       else if (arg === '--config' || arg === '--dictionary' || arg === '--limit') {
         const value = args[++i];
-        if (!value || value.startsWith('--')) throw new Error(`${arg} requires a value`);
+        if (!value || value.startsWith('--')) throw new DetailedError(`${arg} requires a value`, { reason: 'missing-option-value', option: arg });
         if (arg === '--limit') {
-          if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new Error('--limit must be a nonnegative integer');
+          if (!/^\d+$/u.test(value) || !Number.isSafeInteger(Number(value))) throw new DetailedError('--limit must be a nonnegative integer', { reason: 'invalid-option-value', option: arg, value });
           limit = Number(value);
         } else if (arg === '--config') config = value;
         else if (arg === '--dictionary') dictionary = value;
 
-      } else if (arg.startsWith('-')) throw new Error(`Unknown option: ${arg}`);
+      } else if (arg.startsWith('-')) throw new DetailedError(`Unknown option: ${arg}`, { reason: 'unknown-option', option: arg });
       else if (process.argv[2] === 'check' && !pathsStarted && ['spell', 'lint', 'format'].includes(arg)) selectedChecks.push(arg);
       else { pathsStarted = true; inputs.push(arg); }
     }
@@ -159,11 +160,11 @@ if (process.argv[2] === 'configure') {
     const selected = resolveConfiguration(configPath, process.argv[2] === 'check' ? (selectedChecks.length ? selectedChecks : undefined) : [process.argv[2]]);
     if (configPath === undefined && selected.checks.includes('format')) Object.assign(selected, prettierFallback());
     const reporter = new Reporter(format, limit ?? selected.diagnosticLimit ?? 100);
-    await check(inputs, selected.checks, dictionary ?? selected.dictionary, verbose, fix, reporter, selected.spell, selected.stepTableHeader, selected.tagLayout, selected.printWidth, selected.tabWidth, selected.useTabs, selected.lint);
+    await check(inputs, { ...selected, dictionary: dictionary ?? selected.dictionary }, verbose, fix, reporter);
     reporter.finish();
   } catch (error) {
     const reporter = new Reporter(errorFormat, 100);
-    reporter.report({ rule: 'configuration-error', severity: 'error', message: error instanceof Error ? error.message : String(error) });
+    reporter.report({ rule: 'configuration-error', severity: 'error', message: error instanceof Error ? error.message : String(error), ...(error instanceof DetailedError ? error.details : {}) });
     reporter.finish();
   }
 } else if (process.argv.length === 2 || process.argv[2] === '--help') {
