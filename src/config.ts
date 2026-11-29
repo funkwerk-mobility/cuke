@@ -1,3 +1,4 @@
+import { DetailedError } from './diagnostics.js';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
@@ -29,19 +30,19 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
       canonical = realpathSync(file);
       text = readFileSync(canonical, 'utf8');
     } catch (error) {
-      throw new Error(`${file}: ${error instanceof Error ? error.message : String(error)}`);
+      throw new DetailedError(`${file}: ${error instanceof Error ? error.message : String(error)}`, { reason: 'configuration-read', configFile: file, systemCode: (error as NodeJS.ErrnoException)?.code });
     }
     if (active.has(canonical)) throw new Error(`${file}: circular configuration extends`);
     active.add(canonical);
     try {
       let parsed: unknown;
       try { parsed = parse(text, { uniqueKeys: true }); }
-      catch (error) { throw new Error(`${file}: invalid YAML: ${error instanceof Error ? error.message : String(error)}`); }
+      catch (error) { throw new DetailedError(`${file}: invalid YAML: ${error instanceof Error ? error.message : String(error)}`, { reason: 'invalid-yaml', configFile: file }); }
       if (parsed === null) parsed = {};
       if (typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error(`${file}: configuration must be a mapping`);
       const config = parsed as Record<string, unknown>;
       for (const key of Object.keys(config)) {
-        if (key !== 'checks' && key !== 'extends' && key !== 'dictionary' && key !== 'spell' && key !== 'diagnostics' && key !== 'tables' && key !== 'format' && key !== 'lint') throw new Error(`${file}: unknown setting: ${key}`);
+        if (key !== 'checks' && key !== 'extends' && key !== 'dictionary' && key !== 'spell' && key !== 'diagnostics' && key !== 'tables' && key !== 'format' && key !== 'lint') throw new DetailedError(`${file}: unknown setting: ${key}`, { reason: 'unknown-setting', configFile: file, setting: key });
       }
       if (config.extends !== undefined && (typeof config.extends !== 'string' || !config.extends)) {
         throw new Error(`${file}: extends must be a path`);
@@ -53,12 +54,12 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'maxScenarioSteps', 'maxBackgroundSteps', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'tagConventions', 'quotation', 'patterns'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'maxScenarioSteps', 'maxBackgroundSteps', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'tagConventions', 'quotation', 'patterns'].includes(key)) throw new DetailedError(`${file}: unknown lint setting: ${key}`, { reason: 'unknown-setting', configFile: file, setting: `lint.${key}` });
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
-            if (!Object.hasOwn(lintRules, rule)) throw new Error(`${file}: unknown lint rule: ${rule}`);
-            if (!['off', 'warning', 'error'].includes(String(severity))) throw new Error(`${file}: invalid severity for lint rule ${rule}`);
+            if (!Object.hasOwn(lintRules, rule)) throw new DetailedError(`${file}: unknown lint rule: ${rule}`, { reason: 'unknown-setting', configFile: file, setting: `lint.rules.${rule}` });
+            if (!['off', 'warning', 'error'].includes(String(severity))) throw new DetailedError(`${file}: invalid severity for lint rule ${rule}`, { reason: 'invalid-setting', configFile: file, setting: `lint.rules.${rule}`, constraint: 'severity', value: severity });
           }
         }
         for (const key of ['maxScenarioSteps', 'maxBackgroundSteps']) {
@@ -118,7 +119,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const diagnostics = config.diagnostics;
         if (!diagnostics || typeof diagnostics !== 'object' || Array.isArray(diagnostics) || Object.keys(diagnostics).some(key => key !== 'limit')) throw new Error(`${file}: diagnostics must be a mapping with a limit`);
         const limit = (diagnostics as Record<string, unknown>).limit;
-        if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)) throw new Error(`${file}: diagnostics.limit must be a nonnegative integer`);
+        if (limit !== undefined && (typeof limit !== 'number' || !Number.isSafeInteger(limit) || limit < 0)) throw new DetailedError(`${file}: diagnostics.limit must be a nonnegative integer`, { reason: 'invalid-setting', configFile: file, setting: 'diagnostics.limit', constraint: 'nonnegative-integer', value: limit });
       }
       const inherited: Configuration = config.extends === undefined ? { checks: ['spell'] } : load(resolve(dirname(file), config.extends as string));
       return {
@@ -133,6 +134,9 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         tagLayout: (config.format as { tags?: TagLayout } | undefined)?.tags ?? inherited.tagLayout,
         stepTableHeader: (config.tables as { stepHeader?: boolean } | undefined)?.stepHeader ?? inherited.stepTableHeader,
       };
+    } catch (error) {
+      if (error instanceof DetailedError) throw error;
+      throw new DetailedError(error instanceof Error ? error.message : String(error), { reason: 'invalid-configuration', configFile: file });
     } finally { active.delete(canonical); }
   }
   const configured: Configuration = path === undefined ? { checks: ['spell'] } : load(resolve(path));

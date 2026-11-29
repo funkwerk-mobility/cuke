@@ -21,6 +21,8 @@ format:
   useTabs: false
 
 spell:
+  # Legacy alternative to specification (specification takes precedence).
+  # dialects: { en: en-US }
   # Gherkin keyword language -> language of titles and steps.
   specification:
     en: en-US

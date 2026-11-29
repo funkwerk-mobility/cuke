@@ -1,4 +1,10 @@
-export type Diagnostic = { category?: 'format' | 'lint' | 'spell'; path?: string; line?: number; column?: number; rule: string; severity: 'error' | 'warning'; message: string; word?: string; tag?: string; expected?: string; pattern?: string; match?: string; subject?: 'scenario' | 'background'; count?: number; limit?: number };
+export type ErrorDetails = { reason: string; configFile?: string; option?: string; value?: unknown; setting?: string; constraint?: string; systemCode?: string };
+
+export class DetailedError extends Error {
+  constructor(message: string, readonly details: ErrorDetails) { super(message); }
+}
+
+export type Diagnostic = { category?: 'format' | 'lint' | 'spell'; path?: string; line?: number; column?: number; rule: string; severity: 'error' | 'warning'; message: string; reason?: string; configFile?: string; option?: string; value?: unknown; setting?: string; constraint?: string; systemCode?: string; word?: string; tag?: string; expected?: string; pattern?: string; match?: string; subject?: 'scenario' | 'background'; count?: number; limit?: number };
 export type OutputFormat = 'human' | 'json';
 
 export class Reporter {
