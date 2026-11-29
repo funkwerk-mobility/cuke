@@ -24,4 +24,5 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
-      - run: node dist/cli.js check format spell features/
+      - run: npm link
+      - run: cuke check format spell features/
