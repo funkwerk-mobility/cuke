@@ -97,14 +97,17 @@ async function check(inputs: string[], config: Configuration, verbose: boolean, 
 }
 
 const usage = `Usage: cuke <command> [options] [files or directories...]
-       cuke check [checks...] [options] [files or directories...]
+       cuke check [format|lint|spell ...] [options] [files or directories...]
 
 Commands:
   configure             Configure cuke interactively
   format                Format feature files in place
   lint                  Check Gherkin style and structure
   spell                 Check spelling
-  check                 Check feature files
+  check                 Run configured checks, or select checks by name
+
+For check, select any combination of format, lint, and spell before the paths.
+Without check names, the configured checks run.
 
 Options:
   --config <file>       Use a YAML configuration file

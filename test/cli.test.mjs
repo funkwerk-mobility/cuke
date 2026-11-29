@@ -129,6 +129,8 @@ test('spell command selects spelling regardless of configured checks', () => {
 test('help lists the commands and removed --only is rejected', () => {
   const dir = workspace();
   const help = runCommand(dir, '--help');
+  assert.match(help.stdout, /cuke check \[format\|lint\|spell \.\.\.\]/);
+  assert.match(help.stdout, /Without check names, the configured checks run/);
   assert.match(help.stdout, /\bspell\b/);
   assert.match(help.stdout, /\blint\b/);
   assert.notMatch(help.stdout, /--only/);
