@@ -64,15 +64,18 @@ async function check(inputs: string[], checks: Check[], dictionary: string | und
         let document = parser.parse(source);
         if (checks.includes('format')) {
           if (verbose) reporter.progress(`Checking formatting: ${path}`);
-          const formatted = formatFeature(source, document, tagLayout, { printWidth, tabWidth, useTabs });
-          if (formatted !== source) {
-            if (fix) { writeFileSync(path, formatted); reporter.fixed(`Formatted: ${path}`); source = formatted; document = parser.parse(source); }
-            else reporter.report({ path, ...formattingDifference(source, formatted), category: 'format', rule: 'format', severity: 'error' });
-          }
+          try {
+            const formatted = formatFeature(source, document, tagLayout, { printWidth, tabWidth, useTabs });
+            if (formatted !== source) {
+              if (fix) { writeFileSync(path, formatted); reporter.fixed(`Formatted: ${path}`); source = formatted; document = parser.parse(source); }
+              else reporter.report({ path, ...formattingDifference(source, formatted), category: 'format', rule: 'format', severity: 'error' });
+            }
+          } catch (error) { report(reporter, path, error); }
         }
         if (checks.includes('lint')) {
           if (verbose) reporter.progress(`Checking lint: ${path}`);
-          checkLint(document, source, path, reporter, lint, checks.includes('spell'));
+          try { checkLint(document, source, path, reporter, lint, checks.includes('spell')); }
+          catch (error) { report(reporter, path, error); }
         }
         if (checks.includes('spell')) {
           if (verbose) reporter.progress(`Checking spelling: ${path}`);

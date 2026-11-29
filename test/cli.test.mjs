@@ -1,6 +1,7 @@
 import { test, assert } from 'vitest';
-import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { writeFileSync, mkdirSync, readFileSync, chmodSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { workspace, run, runCommand, outdent } from './fixtures.mjs';
 
 test('check accepts a valid feature silently', () => {
@@ -134,4 +135,83 @@ test('help lists the commands and removed --only is rejected', () => {
   const removed = run(dir, '--only', 'spell');
   assert.strictEqual(removed.status, 1);
   assert.match(removed.stderr, /Unknown option: --only/);
+});
+
+
+test('checks remaining categories when a formatting fix cannot be written', () => {
+  const dir = workspace();
+  const file = join(dir, 'sample.feature');
+  writeFileSync(file, 'Feature: Example\n  Scenario: Empty\n');
+  chmodSync(file, 0o444);
+  try {
+    const result = run(dir, 'format', 'lint', '--fix', '--json', 'sample.feature');
+    const findings = JSON.parse(result.stdout).diagnostics;
+    assert.strictEqual(result.status, 1);
+    assert.ok(findings.some(item => item.rule === 'input-error'));
+    assert.ok(findings.some(item => item.rule === 'empty-scenario'));
+  } finally {
+    chmodSync(file, 0o644);
+  }
+});
+
+test('combined fixes report changes and remaining findings against formatted files', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'dictionary'));
+  writeFileSync(join(dir, 'dictionary', 'terms.dic'), '!account\n');
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [format, lint, spell]
+    dictionary: dictionary
+    lint:
+      rules: { step-period: error }
+  `);
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      Scenario: Transfer
+        Given a florple account.
+  `);
+  const fixed = run(dir, '--config', 'cuke.yml', '--fix', '--json', 'sample.feature');
+  assert.strictEqual(fixed.status, 1, fixed.stderr);
+  const result = JSON.parse(fixed.stdout);
+  assert.ok(result.fixes.some(fix => fix.includes('Formatted: sample.feature')));
+  assert.ok(result.fixes.some(fix => fix.includes('Added florple')));
+  assert.deepEqual(result.diagnostics.map(({ rule }) => rule), ['step-period', 'forbidden-word', 'forbidden-word']);
+  assert.match(readFileSync(join(dir, 'dictionary', 'en.dic'), 'utf8'), /florple/);
+  assert.match(readFileSync(join(dir, 'sample.feature'), 'utf8'), /Feature: Account\n\n  Scenario:/);
+  const after = run(dir, '--config', 'cuke.yml', '--json', 'sample.feature');
+  assert.deepEqual(JSON.parse(after.stdout).diagnostics, result.diagnostics);
+});
+
+test('a selected subset does not access an unavailable spelling dictionary', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: [format, lint, spell]\ndictionary: missing\n');
+  writeFileSync(join(dir, 'sample.feature'), 'Feature: Example\n  Scenario: Empty\n');
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'sample.feature');
+  assert.strictEqual(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(item => item.rule), ['empty-scenario']);
+});
+
+
+test('combined checks and fixes work with network connections disabled', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'dictionary'));
+  writeFileSync(join(dir, 'offline.mjs'), outdent`
+    import net from 'node:net';
+    import dns from 'node:dns';
+    net.Socket.prototype.connect = function () { throw new Error('Network disabled'); };
+    dns.lookup = function () { throw new Error('Network disabled'); };
+  `);
+  writeFileSync(join(dir, 'cuke.yml'), 'checks: [format, lint, spell]\ndictionary: dictionary\n');
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Example
+      Scenario: Example
+        Given a florple
+  `);
+  const result = spawnSync(process.execPath, ['--import', join(dir, 'offline.mjs'), resolve('dist/cli.js'), 'check', '--config', 'cuke.yml', '--fix', '--json', 'sample.feature'], {
+    cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: dir, XDG_CONFIG_HOME: join(dir, 'settings') },
+  });
+  assert.strictEqual(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.diagnostics, []);
+  assert.ok(report.fixes.some(fix => fix.includes('Formatted: sample.feature')));
+  assert.ok(report.fixes.some(fix => fix.includes('Added florple')));
 });
