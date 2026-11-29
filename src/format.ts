@@ -2,7 +2,7 @@ import { AstBuilder, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherki
 import { IdGenerator, type GherkinDocument } from '@cucumber/messages';
 
 export class UnsafeFormattingError extends Error {
-  constructor(message: string, public readonly formatted: string) { super(message); }
+  constructor(message: string, public readonly formatted: string, public readonly reason: 'invalid-output' | 'changed-content') { super(message); }
 }
 
 export type TagLayout = 'preserve' | 'one-per-line' | 'single-line';
@@ -184,9 +184,9 @@ export function formatFeature(source: string, document: GherkinDocument, layout:
   }
   let parsed: GherkinDocument;
   try { parsed = parser.parse(formatted); }
-  catch { throw new UnsafeFormattingError('Formatted output would not parse; first proposed change shown', formatted); }
+  catch { throw new UnsafeFormattingError('Formatted output would not parse; first proposed change shown', formatted, 'invalid-output'); }
   if (JSON.stringify(semantic(document.feature)) !== JSON.stringify(semantic(parsed.feature))) {
-    throw new UnsafeFormattingError('Formatting would change parsed Gherkin content; first proposed change shown', formatted);
+    throw new UnsafeFormattingError('Formatting would change parsed Gherkin content; first proposed change shown', formatted, 'changed-content');
   }
   return formatted;
 }

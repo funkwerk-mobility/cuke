@@ -159,3 +159,21 @@ test('a forbidden word in another locale does not prevent fixing English text', 
   assert.strictEqual(result.status, 0, result.stderr);
   assert.strictEqual(readFileSync(join(dir, 'dictionary', 'en.dic'), 'utf8'), 'florple\n');
 });
+
+test('fix uses each scenario specification language without leaking to later scenarios', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'dictionary'));
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      @spell.specification=de
+      Scenario: Konto
+        Given florple
+
+      Scenario: Transfer
+        Given wibbleton
+  `);
+  const result = run(dir, 'spell', '--fix', '--dictionary', 'dictionary', 'sample.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+  assert.include(readFileSync(join(dir, 'dictionary', 'de.dic'), 'utf8'), 'florple');
+  assert.strictEqual(readFileSync(join(dir, 'dictionary', 'en.dic'), 'utf8'), 'wibbleton\n');
+});

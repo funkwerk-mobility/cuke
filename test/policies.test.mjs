@@ -102,6 +102,20 @@ test('checks escaped table cells at their original source column', () => {
   assert.match(result.stderr, /sample\.feature:4:16:.*acount/);
 });
 
+test('maps spelling diagnostics through multiple escaped characters and cells', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      Scenario: Transfer
+        Given an account
+          | one \\| two | path \\\\ acount |
+  `);
+  const result = run(dir, 'spell', '--json', 'sample.feature');
+  const issue = JSON.parse(result.stdout).diagnostics.find(item => item.word === 'acount');
+  assert.strictEqual(issue.line, 4);
+  assert.strictEqual(issue.column, 30);
+});
+
 test('feature and scenario overrides stay within their own scopes', () => {
   const dir = workspace();
   writeFileSync(join(dir, 'sample.feature'), outdent`
@@ -226,4 +240,24 @@ test('automatically uses every domain dictionary in all regions without leaking 
   assert.match(result.stderr, /zorflin/);
   assert.match(result.stderr, /plimzor/);
   assert.notMatch(result.stderr, /wibbleton|florple/);
+});
+
+
+test('spelling columns count Unicode characters in titles, quotes and escaped table cells', () => {
+  const dir = workspace();
+  const feature = outdent`
+    Feature: 😀 florple
+      Scenario: Transfer
+        Given I see "😀 quabble"
+          | 😀 \| wibbleton |
+  `;
+  writeFileSync(join(dir, 'sample.feature'), feature);
+  const result = run(dir, 'spell', '--json', 'sample.feature');
+  const findings = JSON.parse(result.stdout).diagnostics;
+  const lines = feature.split('\n');
+  for (const [word, line] of [['florple', 1], ['quabble', 3], ['wibbleton', 4]]) {
+    const source = lines[line - 1];
+    const column = Array.from(source.slice(0, source.indexOf(word))).length + 1;
+    assert.include(findings.find(finding => finding.word === word), { line, column });
+  }
 });

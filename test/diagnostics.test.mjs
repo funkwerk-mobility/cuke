@@ -149,3 +149,35 @@ test('JSON distinguishes command arguments, configuration files and input failur
   assert.strictEqual(input.path, 'missing.feature');
   assert.notProperty(input, 'message');
 });
+
+test('JSON describes formatting differences and lint context structurally', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      Scenario:  Empty
+        Example: Example in prose
+          Given an account
+  `);
+  const result = run(dir, 'format', 'lint', '--json', 'sample.feature');
+  const findings = JSON.parse(result.stdout).diagnostics;
+  const format = findings.find(finding => finding.rule === 'format');
+  assert.strictEqual(format.reason, 'missing-blank-line');
+  const empty = findings.find(finding => finding.rule === 'empty-scenario');
+  assert.strictEqual(empty.suspiciousLine, 3);
+  assert.strictEqual(empty.suspiciousKeyword, 'Example');
+  for (const finding of findings) assert.notProperty(finding, 'message');
+  const human = run(dir, 'format', 'lint', 'sample.feature');
+  assert.match(human.stderr, /Scenario has no steps; line 3: Example may be prose/);
+});
+
+test('JSON describes invalid spelling tags without parsing their messages', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    @spellchecker-ignore=invalid
+    Feature: Account
+  `);
+  const finding = JSON.parse(run(dir, 'lint', '--json', 'sample.feature').stdout).diagnostics.find(item => item.rule === 'spelling-option');
+  assert.strictEqual(finding.tag, '@spellchecker-ignore=invalid');
+  assert.strictEqual(finding.reason, 'invalid-exclusion');
+  assert.notProperty(finding, 'message');
+});

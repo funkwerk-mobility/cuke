@@ -1,37 +1,24 @@
-import { createRequire } from 'node:module';
-import { readFileSync, writeFileSync, statSync, existsSync, readdirSync } from 'node:fs';
-import { dialects } from '@cucumber/gherkin';
-import { dirname, join } from 'node:path';
-import { getDictionary, validateText } from 'cspell-lib';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import type { Background, Examples, Feature, Rule, Scenario, TableRow, Tag } from '@cucumber/messages';
-import { configuredLocale, locales, mergePolicy, type Policy, type Region, type SpellConfig } from './policies.js';
+import { configuredLocale, mergePolicy, type Policy, type Region, type SpellConfig } from './policies.js';
 import type { Reporter } from './diagnostics.js';
 import { tagPolicy, type Scope, type Exclusion } from './spelling-tags.js';
+import { tableCellSource } from './source-map.js';
+import { SpellingDictionaries } from './spelling-dictionaries.js';
 
-const require = createRequire(import.meta.url);
-
-const hunspellDictionaries = new Map<string, Promise<import('nspell')>>();
-function loadHunspell(packageName: string): Promise<import('nspell')> {
-  let result = hunspellDictionaries.get(packageName);
-  if (!result) {
-    result = Promise.all([import('nspell'), import(packageName)]).then(([nspell, dictionary]) =>
-      nspell.default(Buffer.from(dictionary.default.aff), Buffer.from(dictionary.default.dic)));
-    hunspellDictionaries.set(packageName, result);
-  }
-  return result;
-}
+type ScopedPolicy = Policy & { specificationLocale: string };
 
 function spellingTags(tags: readonly Tag[], file: string, reporter: Reporter, reportErrors = true, feature = false): Scope {
-  return tagPolicy(tags, (tag, message) => {
-    if (reportErrors) reporter.report({ category: 'spell', path: file, line: tag.location.line, column: tag.location.column ?? 1, rule: 'spelling-option', severity: 'error', message: `${message}: ${tag.name}` });
+  return tagPolicy(tags, (tag, message, reason) => {
+    if (reportErrors) reporter.report({ category: 'spell', path: file, line: tag.location.line, column: tag.location.column ?? 1, rule: 'spelling-option', severity: 'error', tag: tag.name, reason, message: `${message}: ${tag.name}` });
   }, feature);
 }
 
-function combine(base: Policy, region: Region, ...scopes: Scope[]): Policy {
+function combine(base: ScopedPolicy, region: Region, ...scopes: Scope[]): ScopedPolicy {
   let result = { ...base };
   const apply = (policy?: Policy) => {
     if (!policy) return;
-    result = mergePolicy(result, policy);
+    result = mergePolicy(result, policy) as ScopedPolicy;
   };
   for (const scope of scopes) {
     apply(scope.all);
@@ -40,19 +27,6 @@ function combine(base: Policy, region: Region, ...scopes: Scope[]): Policy {
     apply(scope[region]);
   }
   return result;
-}
-
-function isLanguageDictionary(name: string): boolean {
-  const lower = name.toLowerCase();
-  return ['english', 'german', 'british', 'american', 'british-english', 'american-english'].includes(lower)
-    || Object.keys(dialects).some(dialect => dialect.toLowerCase() === lower)
-    || Object.entries(locales).some(([locale, info]) => locale.toLowerCase() === lower || info.short === lower)
-    || /^[a-z]{2,3}[-_](?:[a-z]{2}|[0-9]{3})$/iu.test(name);
-}
-
-function readWords(path: string): string[] {
-  return readFileSync(path, 'utf8').split(/\r?\n/u).map(line => line.trim())
-    .filter(line => line && !line.startsWith('#'));
 }
 
 type FixCandidate = { word: string; path?: string; location: string };
@@ -100,77 +74,38 @@ export class SpellingFixes {
 
 export async function checkSpelling(feature: Feature | undefined, source: string, file: string, dictionaryDir: string | undefined, config: SpellConfig = {}, reporter: Reporter, fixes?: SpellingFixes, stepTableHeader = false): Promise<void> {
   if (!feature) return;
-  let defaultLocale = configuredLocale(feature.language, config);
+  const configuredDefaultLocale = configuredLocale(feature.language, config);
   const lines = source.split(/\r?\n/u);
   const featureScope = spellingTags(feature.tags, file, reporter, !fixes, true);
   stepTableHeader = featureScope.stepHeader ?? stepTableHeader;
-  const configuredDefaultLocale = defaultLocale;
   const featureLocale = featureScope.specificationLocale ? configuredLocale(featureScope.specificationLocale, config) : configuredDefaultLocale;
-  function specification(scopes: Scope[]): Policy {
-    defaultLocale = scopes.reduce((value, scope) => scope.specificationLocale ? configuredLocale(scope.specificationLocale, config) : value, configuredDefaultLocale);
-    let result: Policy = { locale: defaultLocale };
-    for (const scope of scopes) if (scope.all) result = mergePolicy(result, scope.all);
+  function specification(scopes: Scope[]): ScopedPolicy {
+    const defaultLocale = scopes.reduce((value, scope) => scope.specificationLocale ? configuredLocale(scope.specificationLocale, config) : value, configuredDefaultLocale);
+    let result: ScopedPolicy = { locale: defaultLocale, specificationLocale: defaultLocale };
+    for (const scope of scopes) if (scope.all) result = mergePolicy(result, scope.all) as ScopedPolicy;
     return result;
   }
-  const cache = new Map<string, { settings: Parameters<typeof getDictionary>[0]; dictionary: Awaited<ReturnType<typeof getDictionary>> }>();
-  const directoryStat = dictionaryDir ? statSync(dictionaryDir) : undefined;
-  const sharedFiles = dictionaryDir && directoryStat?.isDirectory()
-    ? readdirSync(dictionaryDir, { withFileTypes: true })
-      .filter(item => (item.isFile() || item.isSymbolicLink()) && item.name.endsWith('.dic') && !isLanguageDictionary(item.name.slice(0, -4)))
-      .map(item => item.name).sort()
-    : [];
+  const dictionaries = new SpellingDictionaries(dictionaryDir, config, featureLocale);
 
-  async function text(value: string, line: number, column: number, policy: Policy, positions?: number[]) {
+  async function text(value: string, line: number, column: number, policy: ScopedPolicy, positions?: number[]) {
     if (!value || policy.off) return;
-    const selectedLocales = (policy.locales ?? [policy.locale ?? defaultLocale]).map(locale => configuredLocale(locale, config));
-    const key = JSON.stringify(selectedLocales);
-    let entry = cache.get(key);
-    if (!entry) {
-      const definitions = selectedLocales.filter(locale => !locales[locale].hunspell).map(locale => {
-        const info = locales[locale];
-        return { name: locale, path: join(dirname(require.resolve(info.package)), info.file) };
-      });
-      const words: string[] = [];
-      if (dictionaryDir && directoryStat?.isDirectory()) {
-        for (const locale of selectedLocales) {
-          const short = locales[locale].short;
-          for (const name of [locale, ...(short ? [short] : []), ...(locale === 'nb-NO' ? ['no'] : [])]) {
-            const wordFile = join(dictionaryDir, `${name}.dic`);
-            if (existsSync(wordFile)) words.push(...readWords(wordFile));
-          }
-        }
-        for (const sharedFile of sharedFiles) words.push(...readWords(join(dictionaryDir, sharedFile)));
-      } else {
-        if (dictionaryDir && selectedLocales.includes(featureLocale)) words.push(...readWords(dictionaryDir));
-      }
-      const settings = { dictionaryDefinitions: definitions, dictionaries: selectedLocales.filter(locale => !locales[locale].hunspell), minWordLength: 2, words: words.filter(word => !word.startsWith('!')), flagWords: words.filter(word => word.startsWith('!')).map(word => word.slice(1)) };
-      entry = { settings, dictionary: await getDictionary(settings) };
-      cache.set(key, entry);
-    }
-    const normalized = value.replace(/’/gu, "'");
-    const hunspell = await Promise.all(selectedLocales.filter(locale => locales[locale].hunspell).map(locale => loadHunspell(locales[locale].package)));
-    const acceptedByHunspell = (word: string) => hunspell.some(dictionary => dictionary.correct(word));
-    const invalid = [...normalized.matchAll(/[\p{L}\p{M}]+(?:'[\p{L}\p{M}]+)+/gu)].filter(match => !entry!.dictionary.has(match[0]) && !acceptedByHunspell(match[0]));
+    const defaultLocale = policy.specificationLocale;
+    const issues = await dictionaries.check(value, policy, defaultLocale);
     function diagnostic(offset: number, word: string, forbidden = false) {
-      const location = `${file}:${line}:${column + (positions?.[offset] ?? offset)}`;
+      const sourceOffset = column - 1 + (positions?.[offset] ?? offset);
+      const sourceColumn = Array.from((lines[line - 1] ?? '').slice(0, sourceOffset)).length + 1;
+      const location = `${file}:${line}:${sourceColumn}`;
       if (fixes && forbidden) return;
       if (fixes && !forbidden) {
-        const destination = `${locales[defaultLocale].short ?? defaultLocale}.dic`;
-        const path = dictionaryDir && directoryStat?.isDirectory() ? join(dictionaryDir, destination) : dictionaryDir;
+        const path = dictionaries.destination(defaultLocale);
         fixes.add({ location, word, path });
         return;
       }
-      reporter.report({ category: 'spell', path: file, line, column: column + (positions?.[offset] ?? offset), rule: forbidden ? 'forbidden-word' : 'unknown-word', severity: 'error', message: `${forbidden ? 'forbidden' : 'unknown'} word: ${word}`, word });
+      reporter.report({ category: 'spell', path: file, line, column: sourceColumn, rule: forbidden ? 'forbidden-word' : 'unknown-word', severity: 'error', message: `${forbidden ? 'forbidden' : 'unknown'} word: ${word}`, word });
     }
-    const issues = await validateText(normalized, entry.settings);
-    for (const match of invalid) diagnostic(match.index, value.slice(match.index, match.index + match[0].length), issues.some(issue => issue.isFlagged && issue.offset >= match.index && issue.offset < match.index + match[0].length));
-    for (const issue of issues) {
-      if (invalid.some(match => issue.offset >= match.index && issue.offset < match.index + match[0].length)) continue;
-      if (!issue.isFlagged && acceptedByHunspell(issue.text)) continue;
-      diagnostic(issue.offset, value.slice(issue.offset, issue.offset + issue.text.length), issue.isFlagged);
-    }
+    for (const issue of issues) diagnostic(issue.offset, issue.word, issue.forbidden);
   }
-  async function textWithQuotes(value: string, line: number, column: number, policy: Policy, quotePolicy: Policy) {
+  async function textWithQuotes(value: string, line: number, column: number, policy: ScopedPolicy, quotePolicy: ScopedPolicy) {
     let offset = 0;
     for (const match of value.matchAll(/"(?:\\.|[^"\\])*"/gu)) {
       await text(value.slice(offset, match.index), line, column + offset, policy);
@@ -179,7 +114,7 @@ export async function checkSpelling(feature: Feature | undefined, source: string
     }
     await text(value.slice(offset), line, column + offset, policy);
   }
-  async function header(node: Feature | Rule | Scenario | Background | Examples, policy: Policy, prosePolicy: Policy, quotePolicy: Policy) {
+  async function header(node: Feature | Rule | Scenario | Background | Examples, policy: ScopedPolicy, prosePolicy: ScopedPolicy, quotePolicy: ScopedPolicy) {
     const line = node.location.line;
     const nameColumn = lines[line - 1].indexOf(node.name, (node.location.column ?? 1) - 1 + node.keyword.length + 1);
     if (node.name) await textWithQuotes(node.name, line, nameColumn + 1, policy, quotePolicy);
@@ -212,24 +147,11 @@ export async function checkSpelling(feature: Feature | undefined, source: string
       lineStart = lineEnd + 1;
     }
   }
-  async function row(row: TableRow, policy: Policy) {
+  async function row(row: TableRow, policy: ScopedPolicy) {
     for (const cell of row.cells) {
       const line = cell.location.line;
-      const column = cell.location.column ?? 1;
-      const raw = lines[line - 1].slice(column - 1);
-      const positions: number[] = [];
-      let value = '';
-      for (let i = 0; i < raw.length && raw[i] !== '|'; i++) {
-        const start = i;
-        let character = raw[i];
-        if (character === '\\' && i + 1 < raw.length && ['\\', '|', 'n'].includes(raw[i + 1])) {
-          character = raw[++i] === 'n' ? '\n' : raw[i];
-        }
-        positions.push(start);
-        value += character;
-      }
-      value = value.trimEnd();
-      await text(value, line, column, policy, positions);
+      const mapped = tableCellSource(lines[line - 1], cell);
+      await text(mapped.value, line, mapped.column, policy, mapped.positions);
     }
   }
   function ignored(scopes: Scope[], region: Exclusion): boolean {

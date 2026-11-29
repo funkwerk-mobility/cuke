@@ -2,145 +2,19 @@ import { basename } from 'node:path';
 import { dialects } from '@cucumber/gherkin';
 import type { GherkinDocument } from '@cucumber/messages';
 import type { Reporter } from './diagnostics.js';
-import { checkPatterns, type RestrictedPattern, type PatternRegion, type StepKind } from './patterns.js';
-import { tagPolicy } from './spelling-tags.js';
+import { checkPatterns, type PatternRegion, type StepKind } from './patterns.js';
 
-export type Severity = 'off' | 'warning' | 'error';
-export const lintRules = {
-  comment: { label: 'Comments', defaultSeverity: 'warning' },
-  'unterminated-quote': { label: 'Unterminated double quotes', defaultSeverity: 'error' },
-  'empty-feature': { label: 'Features without scenarios', defaultSeverity: 'off' },
-  'empty-background': { label: 'Empty Backgrounds', defaultSeverity: 'off' },
-  'background-only-scenario': { label: 'Backgrounds used by only one scenario', defaultSeverity: 'off' },
-  'scenario-size': { label: 'Too many steps in scenarios or Backgrounds', defaultSeverity: 'off' },
-  'empty-scenario': { label: 'Empty scenarios', defaultSeverity: 'error' },
-  'keyword-in-prose': { label: 'Keywords in prose', defaultSeverity: 'warning' },
-  'step-flow': { label: 'Given–When–Then order', defaultSeverity: 'off' },
-  'initial-conjunction': { label: 'Initial conjunctions', defaultSeverity: 'off' },
-  'missing-when': { label: 'Missing When steps', defaultSeverity: 'off' },
-  'missing-then': { label: 'Missing Then steps', defaultSeverity: 'off' },
-  'single-when': { label: 'Consecutive When steps', defaultSeverity: 'off' },
-  'use-conjunction': { label: 'Conjunctions between steps of the same kind', defaultSeverity: 'off' },
-  'background-given': { label: 'Only Given steps in Backgrounds', defaultSeverity: 'off' },
-  'use-background': { label: 'Repeated Given chains', defaultSeverity: 'off' },
-  'name-capitalization': { label: 'Name capitalization', defaultSeverity: 'off' },
-  'feature-filename': { label: 'Feature name matches filename', defaultSeverity: 'off' },
-  'feature-name': { label: 'Feature names', defaultSeverity: 'off' },
-  'scenario-name': { label: 'Scenario names', defaultSeverity: 'off' },
-  'feature-description': { label: 'Feature descriptions', defaultSeverity: 'off' },
-  'duplicate-scenario-name': { label: 'Duplicate Scenario names', defaultSeverity: 'off' },
-  'examples-name': { label: 'Examples block names', defaultSeverity: 'off' },
-  'examples-table': { label: 'Examples table headers and rows', defaultSeverity: 'off' },
-  'outline-examples': { label: 'Scenario Outlines without Examples', defaultSeverity: 'off' },
-  'minimum-examples': { label: 'Minimum Examples rows', defaultSeverity: 'off' },
-  'unused-example-variable': { label: 'Unused Examples columns', defaultSeverity: 'off' },
-  'tag-form': { label: 'Tag value forms', defaultSeverity: 'off' },
-  'tag-dependency': { label: 'Required companion tags', defaultSeverity: 'off' },
-  'duplicate-tag': { label: 'Duplicate tags', defaultSeverity: 'off' },
-  'restricted-tag': { label: 'Restricted tags', defaultSeverity: 'off' },
-  'obsolete-tag': { label: 'Obsolete tags', defaultSeverity: 'off' },
-  'superfluous-tag': { label: 'Inherited tags repeated on children', defaultSeverity: 'off' },
-  'homogeneous-tag': { label: 'Tags shared by all siblings', defaultSeverity: 'off' },
-  'quotation-style': { label: 'Disallowed quotation styles', defaultSeverity: 'off' },
-  'step-period': { label: 'Periods at the end of steps', defaultSeverity: 'off' },
-  'restricted-pattern': { label: 'Restricted language patterns', defaultSeverity: 'warning' },
-  'spelling-option': { label: 'Invalid spelling tags', defaultSeverity: 'warning' },
-} as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
-export type LintRule = keyof typeof lintRules;
-export type TagConvention = { tag: string; equals?: 'required' | 'prohibited'; parentheses?: 'required' | 'prohibited'; value?: string; requires?: string };
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; maxScenarioSteps?: number; maxBackgroundSteps?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; tagConventions?: TagConvention[]; restrictedTags?: string[]; obsoleteTags?: string[]; patterns?: RestrictedPattern[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
+export { lintRules } from './lint-rules.js';
+export type { Severity, LintRule, LintConfig, TagConvention } from './lint-rules.js';
+import { lintRules, type LintRule, type LintConfig } from './lint-rules.js';
+import { checkTags } from './lint-tags.js';
+import { checkComments } from './lint-comments.js';
+import { tableCellSource } from './source-map.js';
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig, spellEnabled = false): void {
-  const tagSeverity = config?.rules?.['spelling-option'] ?? lintRules['spelling-option'].defaultSeverity;
-  function validateTags(tags: readonly import('@cucumber/messages').Tag[], feature = false): void {
-    if (!spellEnabled && tagSeverity === 'off') return;
-    tagPolicy(tags, (tag, message) => reporter.report({ category: spellEnabled ? 'spell' : 'lint', path, ...tag.location, rule: 'spelling-option', severity: spellEnabled ? 'error' : tagSeverity as 'warning' | 'error', message: `${message}: ${tag.name}` }), feature);
-  }
-  type Tagged = { tags: readonly import('@cucumber/messages').Tag[] };
-  type TagScope = { node: Tagged; ancestors: Tagged[]; siblings?: Tagged[]; feature?: boolean };
-  const scopes: TagScope[] = [];
-  if (document.feature) {
-    const feature = document.feature;
-    function scenario(node: import('@cucumber/messages').Scenario, ancestors: Tagged[]): void {
-      scopes.push({ node, ancestors, siblings: [...node.examples] });
-      for (const example of node.examples) scopes.push({ node: example, ancestors: [...ancestors, node] });
-    }
-    const children = feature.children.flatMap<Tagged>(child => child.scenario ? [child.scenario] : child.rule ? [child.rule] : []);
-    scopes.push({ node: feature, ancestors: [], siblings: children, feature: true });
-    for (const child of feature.children) {
-      if (child.scenario) scenario(child.scenario, [feature]);
-      if (child.rule) {
-        const rule = child.rule;
-        const scenarios = rule.children.flatMap(item => item.scenario ? [item.scenario] : []);
-        scopes.push({ node: rule, ancestors: [feature], siblings: scenarios });
-        for (const nested of scenarios) scenario(nested, [feature, rule]);
-      }
-    }
-  }
-  for (const scope of scopes) validateTags(scope.node.tags, scope.feature);
-  function checkTags(node: Tagged, inherited: Set<string>): Set<string> {
-    const local = new Set<string>();
-    const available = new Set([...inherited, ...node.tags.map(tag => tag.name)]);
-    for (const tag of node.tags) {
-      function finding(rule: LintRule, message: string, details?: { tag: string; expected: string }): void {
-        const severity = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
-        if (severity !== 'off') reporter.report({ category: 'lint', path, ...tag.location, rule, severity, message, ...details });
-      }
-      for (const convention of config?.tagConventions ?? []) {
-        if (tag.name !== convention.tag && !tag.name.startsWith(`${convention.tag}=`) && !tag.name.startsWith(`${convention.tag}(`)) continue;
-        const suffix = tag.name.slice(convention.tag.length);
-        const equals = suffix.startsWith('=');
-        const parentheses = suffix.startsWith('(') && suffix.endsWith(')');
-        const value = equals ? suffix.slice(1) : parentheses ? suffix.slice(1, -1) : undefined;
-        if ((convention.equals === 'required' && (!equals || !value)) || (convention.equals === 'prohibited' && equals) || (convention.parentheses === 'required' && (!parentheses || !value)) || (convention.parentheses === 'prohibited' && suffix.startsWith('(')) || (convention.value !== undefined && (value === undefined || !new RegExp(convention.value, 'u').test(value)))) {
-          const expected = [convention.equals && `equals ${convention.equals}`, convention.parentheses && `parentheses ${convention.parentheses}`, convention.value && `value matching ${convention.value}`].filter(Boolean).join(', ');
-          finding('tag-form', `Tag ${tag.name}: expected ${expected}`, { tag: tag.name, expected });
-        }
-        if (convention.requires && ![...available].some(name => name !== tag.name && new RegExp(convention.requires!, 'u').test(name))) finding('tag-dependency', `Tag ${tag.name} requires a tag matching ${convention.requires}`, { tag: tag.name, expected: convention.requires });
-      }
-      if (local.has(tag.name)) finding('duplicate-tag', `Duplicate tag: ${tag.name}`);
-      if (inherited.has(tag.name)) finding('superfluous-tag', `Tag already inherited: ${tag.name}`);
-      if (config?.restrictedTags?.includes(tag.name)) finding('restricted-tag', `Restricted tag: ${tag.name}`);
-      if (config?.obsoleteTags?.includes(tag.name)) finding('obsolete-tag', `Obsolete tag: ${tag.name}`);
-      local.add(tag.name);
-    }
-    return new Set([...inherited, ...local]);
-  }
-  function homogeneous(nodes: readonly Tagged[]): void {
-    if (nodes.length < 2) return;
-    const level = config?.rules?.['homogeneous-tag'] ?? lintRules['homogeneous-tag'].defaultSeverity;
-    if (level === 'off') return;
-    const common = new Set(nodes[0].tags.map(tag => tag.name));
-    for (const node of nodes.slice(1)) for (const name of common) if (!node.tags.some(tag => tag.name === name)) common.delete(name);
-    for (const name of common) {
-      if (name.startsWith('@spell.') || name.startsWith('@spell=') || name.startsWith('@spellchecker-') || /^@spell-(?:prose|content|quotes|tables|dataTables|examples|docStrings)=/u.test(name) || name.startsWith('@step-data-table-header')) continue;
-      const tag = nodes[0].tags.find(item => item.name === name)!;
-      reporter.report({ category: 'lint', path, ...tag.location, rule: 'homogeneous-tag', severity: level, message: `Tag ${name} appears on all siblings; consider moving it to their parent` });
-    }
-  }
-  for (const scope of scopes) {
-    const inherited = new Set(scope.ancestors.flatMap(node => node.tags.map(tag => tag.name)));
-    checkTags(scope.node, inherited);
-    if (scope.siblings) homogeneous(scope.siblings);
-  }
+  const tagLines = checkTags(document, path, reporter, config, spellEnabled);
   const lines = source.split(/\r?\n/u);
-  const severity = config?.rules?.comment ?? lintRules.comment.defaultSeverity;
-  const exceptions = (config?.commentExceptions ?? []).map(pattern => new RegExp(pattern, 'u'));
-  if (severity !== 'off') for (const comment of document.comments ?? []) {
-    const text = comment.text.trimStart();
-    if (/^#\s*language\s*:/u.test(text) || /^#\s*style:\s*column-header\s*$/u.test(text) || exceptions.some(pattern => pattern.test(text))) continue;
-    reporter.report({ category: 'lint', path, line: comment.location.line, column: (lines[comment.location.line - 1]?.indexOf('#') ?? 0) + 1, rule: 'comment', severity, message: 'Avoid comments' });
-  }
-  const tagLines = new Set(scopes.flatMap(scope => scope.node.tags.map(tag => tag.location.line)));
-  if (severity !== 'off') for (const line of tagLines) {
-    const text = lines[line - 1] ?? '';
-    const marker = /\s#/u.exec(text);
-    if (!marker) continue;
-    const column = marker.index + 2;
-    const comment = text.slice(column - 1);
-    if (/^#\s*language\s*:/u.test(comment) || /^#\s*style:\s*column-header\s*$/u.test(comment) || exceptions.some(pattern => pattern.test(comment))) continue;
-    reporter.report({ category: 'lint', path, line, column, rule: 'comment', severity, message: 'Avoid comments' });
-  }
+  checkComments(document, source, path, reporter, tagLines, config);
   const dialect = dialects[document.feature?.language ?? 'en'];
   const headers = dialect ? [...dialect.feature, ...dialect.background, ...dialect.rule, ...dialect.scenario, ...dialect.scenarioOutline, ...dialect.examples] : [];
   const steps = dialect ? [...dialect.given, ...dialect.when, ...dialect.then, ...dialect.and, ...dialect.but] : [];
@@ -179,7 +53,7 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (proseSeverity !== 'off') for (const part of parts) {
       const text = part.text.trimStart();
       const keyword = headers.find(value => text.startsWith(`${value}:`)) ?? steps.find(value => text.startsWith(value));
-      if (keyword) reporter.report({ category: 'lint', path, line: part.line, column: part.text.length - text.length + 1, rule: 'keyword-in-prose', severity: proseSeverity, message: `Gherkin keyword ${keyword.trim()} at the start of prose` });
+      if (keyword) reporter.report({ category: 'lint', path, line: part.line, column: part.text.length - text.length + 1, rule: 'keyword-in-prose', severity: proseSeverity, keyword: keyword.trim() });
     }
   }
   type Step = import('@cucumber/messages').Step;
@@ -256,16 +130,10 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   }
   function quotationCell(cell: import('@cucumber/messages').TableCell, stepKind?: StepKind): void {
     const text = lines[cell.location.line - 1] ?? '';
-    const start = (cell.location.column ?? 1) - 1;
-    let end = start;
-    while (end < text.length) {
-      if (text[end] === '\\') { end += 2; continue; }
-      if (text[end] === '|') break;
-      end++;
-    }
-    const column = Array.from(text.slice(0, start)).length + 1;
-    quotationText(text.slice(start, end), cell.location.line, column);
-    patternText('table', text.slice(start, end), cell.location.line, column, stepKind);
+    const mapped = tableCellSource(text, cell);
+    const column = Array.from(text.slice(0, mapped.column - 1)).length + 1;
+    quotationText(mapped.raw, cell.location.line, column);
+    patternText('table', mapped.raw, cell.location.line, column, stepKind);
   }
   function checkSteps(steps: readonly Step[], isBackground: boolean): void {
     let phase: Phase | undefined;
@@ -355,8 +223,8 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
     if (node.steps.length > limit) report('scenario-size', node.location, `Scenario has ${node.steps.length} steps; maximum is ${limit}`, { subject: 'scenario', count: node.steps.length, limit });
     const emptySeverity = config?.rules?.['empty-scenario'] ?? lintRules['empty-scenario'].defaultSeverity;
     if (!node.steps.length && emptySeverity !== 'off') {
-      const hint = next && (next.location.column ?? 1) > (node.location.column ?? 1) ? `; line ${next.location.line}: ${next.keyword} may be prose` : '';
-      reporter.report({ category: 'lint', path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, message: `Scenario has no steps${hint}` });
+      const hint = next && (next.location.column ?? 1) > (node.location.column ?? 1) ? { suspiciousLine: next.location.line, suspiciousKeyword: next.keyword } : {};
+      reporter.report({ category: 'lint', path, ...node.location, rule: 'empty-scenario', severity: emptySeverity, ...hint });
     }
     for (const step of node.steps) checkQuotes([{ text: lines[step.location.line - 1] ?? '', line: step.location.line }]);
     checkExamples(node);
