@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync, readdirSync, statSync, realpathSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, readdirSync, statSync, realpathSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { AstBuilder, Errors, GherkinClassicTokenMatcher, Parser } from '@cucumber/gherkin';
 import { IdGenerator } from '@cucumber/messages';
@@ -46,6 +46,8 @@ async function check(inputs: string[], config: Configuration, verbose: boolean, 
   const { checks, dictionary, spell: policies, stepTableHeader = false, tagLayout = 'preserve', printWidth = 120, tabWidth = 2, useTabs = false, lint } = config;
   let spelling: typeof import('./spell.js') | undefined;
   let fixes: import('./spell.js').SpellingFixes | undefined;
+  let dictionaryChecked = false;
+  let dictionaryAvailable = true;
   const checked: { feature?: Feature; source: string; path: string }[] = [];
 
   const seen = new Set<string>();
@@ -79,6 +81,19 @@ async function check(inputs: string[], config: Configuration, verbose: boolean, 
           catch (error) { report(reporter, path, error); }
         }
         if (checks.includes('spell')) {
+          if (!dictionaryChecked && dictionary) {
+            dictionaryChecked = true;
+            try {
+              const info = statSync(dictionary);
+              accessSync(dictionary, constants.R_OK | (info.isDirectory() ? constants.X_OK : 0));
+            }
+            catch (error) {
+              dictionaryAvailable = false;
+              const systemCode = error instanceof Error && 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+              reporter.report({ category: 'spell', path: dictionary, rule: 'dictionary-read', severity: 'error', reason: 'filesystem', systemCode, message: `Cannot read dictionary: ${error instanceof Error ? error.message : String(error)}` });
+            }
+          }
+          if (!dictionaryAvailable) return;
           if (verbose) reporter.progress(`Checking spelling: ${path}`);
           spelling ??= await import('./spell.js');
           if (fix) fixes ??= new spelling.SpellingFixes(reporter);

@@ -65,7 +65,7 @@ export class SpellingFixes {
     let missingDictionary = false;
     for (const candidate of this.candidates) {
       if (!candidate.path) {
-        if (!candidate.path) missingDictionary = true;
+        missingDictionary = true;
         continue;
       }
       groups.set(candidate.path, [...(groups.get(candidate.path) ?? []), candidate]);
