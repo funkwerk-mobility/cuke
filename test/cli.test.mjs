@@ -217,3 +217,18 @@ test('combined checks and fixes work with network connections disabled', () => {
   assert.ok(report.fixes.some(fix => fix.includes('Formatted: sample.feature')));
   assert.ok(report.fixes.some(fix => fix.includes('Added florple')));
 });
+
+test('reports a missing dictionary once while continuing other selected checks', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'first.feature'), 'Feature: Example\n  Scenario: Empty\n');
+  writeFileSync(join(dir, 'second.feature'), 'Feature: Example\n  Scenario: Empty\n');
+  const result = run(dir, 'lint', 'spell', '--dictionary', 'missing', '--json', 'first.feature', 'second.feature');
+  assert.strictEqual(result.status, 1);
+  const diagnostics = JSON.parse(result.stdout).diagnostics;
+  const dictionaryErrors = diagnostics.filter(item => item.rule === 'dictionary-read');
+  assert.strictEqual(dictionaryErrors.length, 1);
+  assert.strictEqual(dictionaryErrors[0].path, 'missing');
+  assert.strictEqual(dictionaryErrors[0].systemCode, 'ENOENT');
+  assert.strictEqual(diagnostics.filter(item => item.rule === 'empty-scenario').length, 2);
+  assert.strictEqual(diagnostics.filter(item => item.rule === 'input-error').length, 0);
+});

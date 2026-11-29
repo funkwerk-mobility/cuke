@@ -43,7 +43,7 @@
     const names = {
       'unknown-word': 'Unknown word', 'forbidden-word': 'Forbidden word',
       'parse-error': 'Could not parse feature', 'input-error': 'Could not read feature',
-      'configuration-error': 'Invalid configuration or command', 'dictionary-write': 'Could not write dictionary',
+      'configuration-error': 'Invalid configuration or command', 'dictionary-read': 'Could not read dictionary', 'dictionary-write': 'Could not write dictionary',
       'missing-dictionary': 'No custom dictionary configured', 'spelling-option': 'Invalid spelling option',
       'format': 'Formatting differs', 'format-safety': 'Formatting would change parsed content',
       'comment': 'Avoid comments', 'unterminated-quote': 'Unterminated double quotation',
@@ -55,7 +55,7 @@
     // Reports produced before categories were added can still be displayed.
     const legacyCategories = {
       format: ['format', 'format-safety'],
-      spell: ['unknown-word', 'forbidden-word', 'spelling-option', 'missing-dictionary', 'dictionary-write'],
+      spell: ['unknown-word', 'forbidden-word', 'spelling-option', 'missing-dictionary', 'dictionary-read', 'dictionary-write'],
       lint: ['comment', 'unterminated-quote', 'empty-scenario', 'keyword-in-prose', 'step-flow',
         'initial-conjunction', 'missing-when', 'missing-then', 'single-when', 'use-conjunction',
         'background-given', 'use-background', 'name-capitalization', 'feature-filename', 'feature-name',
