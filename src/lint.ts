@@ -34,6 +34,8 @@ export const lintRules = {
   'outline-examples': { label: 'Scenario Outlines without Examples', defaultSeverity: 'off' },
   'minimum-examples': { label: 'Minimum Examples rows', defaultSeverity: 'off' },
   'unused-example-variable': { label: 'Unused Examples columns', defaultSeverity: 'off' },
+  'tag-form': { label: 'Tag value forms', defaultSeverity: 'off' },
+  'tag-dependency': { label: 'Required companion tags', defaultSeverity: 'off' },
   'duplicate-tag': { label: 'Duplicate tags', defaultSeverity: 'off' },
   'restricted-tag': { label: 'Restricted tags', defaultSeverity: 'off' },
   'obsolete-tag': { label: 'Obsolete tags', defaultSeverity: 'off' },
@@ -45,7 +47,8 @@ export const lintRules = {
   'spelling-option': { label: 'Invalid spelling tags', defaultSeverity: 'warning' },
 } as const satisfies Record<string, { label: string; defaultSeverity: Severity }>;
 export type LintRule = keyof typeof lintRules;
-export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; maxScenarioSteps?: number; maxBackgroundSteps?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; restrictedTags?: string[]; obsoleteTags?: string[]; patterns?: RestrictedPattern[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
+export type TagConvention = { tag: string; equals?: 'required' | 'prohibited'; parentheses?: 'required' | 'prohibited'; value?: string; requires?: string };
+export type LintConfig = { rules?: Partial<Record<LintRule, Severity>>; commentExceptions?: string[]; minimumExampleRows?: number; maxScenarioSteps?: number; maxBackgroundSteps?: number; nameCapitalization?: 'upper' | 'lower'; filenameNormalization?: 'exact' | 'kebab-case' | 'snake_case'; tagConventions?: TagConvention[]; restrictedTags?: string[]; obsoleteTags?: string[]; patterns?: RestrictedPattern[]; quotation?: { disallowed?: { start: string; end: string }[]; expected?: { start: string; end: string } } };
 
 export function checkLint(document: GherkinDocument, source: string, path: string, reporter: Reporter, config?: LintConfig, spellEnabled = false): void {
   const tagSeverity = config?.rules?.['spelling-option'] ?? lintRules['spelling-option'].defaultSeverity;
@@ -70,10 +73,23 @@ export function checkLint(document: GherkinDocument, source: string, path: strin
   type Tagged = { tags: readonly import('@cucumber/messages').Tag[] };
   function checkTags(node: Tagged, inherited: Set<string>): Set<string> {
     const local = new Set<string>();
+    const available = new Set([...inherited, ...node.tags.map(tag => tag.name)]);
     for (const tag of node.tags) {
-      function finding(rule: LintRule, message: string): void {
+      function finding(rule: LintRule, message: string, details?: { tag: string; expected: string }): void {
         const severity = config?.rules?.[rule] ?? lintRules[rule].defaultSeverity;
-        if (severity !== 'off') reporter.report({ category: 'lint', path, ...tag.location, rule, severity, message });
+        if (severity !== 'off') reporter.report({ category: 'lint', path, ...tag.location, rule, severity, message, ...details });
+      }
+      for (const convention of config?.tagConventions ?? []) {
+        if (tag.name !== convention.tag && !tag.name.startsWith(`${convention.tag}=`) && !tag.name.startsWith(`${convention.tag}(`)) continue;
+        const suffix = tag.name.slice(convention.tag.length);
+        const equals = suffix.startsWith('=');
+        const parentheses = suffix.startsWith('(') && suffix.endsWith(')');
+        const value = equals ? suffix.slice(1) : parentheses ? suffix.slice(1, -1) : undefined;
+        if ((convention.equals === 'required' && (!equals || !value)) || (convention.equals === 'prohibited' && equals) || (convention.parentheses === 'required' && (!parentheses || !value)) || (convention.parentheses === 'prohibited' && suffix.startsWith('(')) || (convention.value !== undefined && (value === undefined || !new RegExp(convention.value, 'u').test(value)))) {
+          const expected = [convention.equals && `equals ${convention.equals}`, convention.parentheses && `parentheses ${convention.parentheses}`, convention.value && `value matching ${convention.value}`].filter(Boolean).join(', ');
+          finding('tag-form', `Tag ${tag.name}: expected ${expected}`, { tag: tag.name, expected });
+        }
+        if (convention.requires && ![...available].some(name => name !== tag.name && new RegExp(convention.requires!, 'u').test(name))) finding('tag-dependency', `Tag ${tag.name} requires a tag matching ${convention.requires}`, { tag: tag.name, expected: convention.requires });
       }
       if (local.has(tag.name)) finding('duplicate-tag', `Duplicate tag: ${tag.name}`);
       if (inherited.has(tag.name)) finding('superfluous-tag', `Tag already inherited: ${tag.name}`);

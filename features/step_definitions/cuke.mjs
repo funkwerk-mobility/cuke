@@ -116,3 +116,10 @@ Then('lint reports:', function (table) {
   assert.deepEqual(diagnostics.map(({ line, severity, rule }) => ({ line: String(line), severity, rule })), table.hashes());
   assert.equal(this.result.status, diagnostics.some(diagnostic => diagnostic.severity === 'error') ? 1 : 0, this.result.stderr);
 });
+
+Given('the tag convention:', function (content) {
+  const file = join(this.dir, 'cuke.yml');
+  const config = parse(readFileSync(file, 'utf8'));
+  config.lint.tagConventions = [parse(content)];
+  writeFileSync(file, stringify(config));
+});

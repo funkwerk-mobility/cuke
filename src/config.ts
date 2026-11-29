@@ -53,7 +53,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
         const lint = config.lint;
         if (!lint || typeof lint !== 'object' || Array.isArray(lint)) throw new Error(`${file}: lint must be a mapping`);
         const settings = lint as Record<string, unknown>;
-        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'maxScenarioSteps', 'maxBackgroundSteps', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'quotation', 'patterns'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
+        for (const key of Object.keys(settings)) if (!['rules', 'commentExceptions', 'minimumExampleRows', 'maxScenarioSteps', 'maxBackgroundSteps', 'nameCapitalization', 'filenameNormalization', 'restrictedTags', 'obsoleteTags', 'tagConventions', 'quotation', 'patterns'].includes(key)) throw new Error(`${file}: unknown lint setting: ${key}`);
         if (settings.rules !== undefined) {
           if (!settings.rules || typeof settings.rules !== 'object' || Array.isArray(settings.rules)) throw new Error(`${file}: lint.rules must be a mapping`);
           for (const [rule, severity] of Object.entries(settings.rules)) {
@@ -77,6 +77,20 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
           const validPair = (pair: unknown) => !!pair && typeof pair === 'object' && !Array.isArray(pair) && Object.keys(pair).every(key => ['start', 'end'].includes(key)) && typeof (pair as Record<string, unknown>).start === 'string' && !!(pair as Record<string, unknown>).start && typeof (pair as Record<string, unknown>).end === 'string' && !!(pair as Record<string, unknown>).end;
           if (value.expected !== undefined && !validPair(value.expected)) throw new Error(`${file}: lint.quotation.expected must have nonempty start and end strings`);
           if (value.disallowed !== undefined && (!Array.isArray(value.disallowed) || value.disallowed.some(pair => !validPair(pair)))) throw new Error(`${file}: lint.quotation.disallowed must be a list of quote pairs`);
+        }
+        if (settings.tagConventions !== undefined) {
+          if (!Array.isArray(settings.tagConventions)) throw new Error(`${file}: lint.tagConventions must be a list`);
+          for (const entry of settings.tagConventions) {
+            if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error(`${file}: each tag convention must be a mapping`);
+            const convention = entry as Record<string, unknown>;
+            if (Object.keys(convention).some(key => !['tag', 'equals', 'parentheses', 'value', 'requires'].includes(key)) || typeof convention.tag !== 'string' || !/^@[^\s=()]+$/u.test(convention.tag)) throw new Error(`${file}: invalid tag convention`);
+            for (const key of ['equals', 'parentheses']) if (convention[key] !== undefined && !['required', 'prohibited'].includes(String(convention[key]))) throw new Error(`${file}: invalid tag convention ${key}`);
+            if (convention.equals === 'required' && convention.parentheses === 'required') throw new Error(`${file}: tag convention cannot require both forms`);
+            for (const key of ['value', 'requires']) if (convention[key] !== undefined) {
+              if (typeof convention[key] !== 'string' || !convention[key]) throw new Error(`${file}: tag convention ${key} must be a regular expression`);
+              try { new RegExp(convention[key], 'u'); } catch { throw new Error(`${file}: invalid tag convention ${key} regular expression`); }
+            }
+          }
         }
         for (const key of ['restrictedTags', 'obsoleteTags']) {
           const tags = settings[key];

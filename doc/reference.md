@@ -93,6 +93,8 @@ Enable lint with `checks: [lint]` or run `cuke lint features/`. Lint reuses the 
 | `quotation-style` | off | Flag configured disallowed quotation pairs and suggest the expected pair. |
 | `step-period` | off | Flag a trailing period in step text. |
 | `spelling-option` | warning | Check Cuke spelling tags and their values. When spelling also runs, its error is reported instead. |
+| `tag-form` | off | Check configured tag forms and values. |
+| `tag-dependency` | off | Require a matching companion tag. |
 | `duplicate-tag` | off | Flag repeated identical tags on the same element. |
 | `superfluous-tag` | off | Flag a tag already inherited from a Feature, Rule or Scenario. |
 | `homogeneous-tag` | off | Flag tags shared by every sibling when there are at least two; consider moving them to their parent. |
@@ -190,6 +192,23 @@ Set `lint.nameCapitalization` to `upper` (default) or `lower`; it checks the fir
 `lint.filenameNormalization` controls `feature-filename`: `kebab-case` (default) and `snake_case` lowercase both the title and filename, normalize Unicode to NFC, and replace runs of non-alphanumeric characters with the respective separator; `exact` compares the title and filename literally. The `.feature` extension and directory are excluded. The wizard offers the same choices.
 
 Extended configurations merge rules by name; a `commentExceptions` list replaces the inherited list. Invalid rule names, severities and regular expressions are configuration errors. Lint does not fix findings.
+
+Configure conventions for a tag's exact base name independently of other tag checks:
+
+```yaml
+lint:
+  rules:
+    tag-form: error
+    tag-dependency: warning
+  tagConventions:
+    - tag: '@skip'
+      equals: prohibited
+      parentheses: required
+      value: '^BUG-[0-9]+$'
+      requires: '^@tracked(=|$)'
+```
+
+Each form can be `required` or `prohibited`; omit it to allow either. A bare tag is allowed unless a form or value is required. A required form must have a nonempty value. `value` is a JavaScript regular expression in Unicode mode applied to the value inside either form; anchor it to match the whole value. `requires` is a regular expression applied to complete tags, including `@`, on the same element or inherited from its ancestors; the triggering tag cannot satisfy its own dependency. These checks apply to Feature, Rule, Scenario and Examples tags and do not infer runner behavior. A child configuration replaces the whole `tagConventions` list. JSON diagnostics include `tag` and `expected`.
 
 ## Spelling
 

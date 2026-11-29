@@ -556,3 +556,111 @@ test('structural limits are inherited, configurable, and accept boundary values'
   writeFileSync(join(dir, 'cuke.yml'), 'lint:\n  maxScenarioSteps: 0\n');
   assert.match(run(dir, 'lint', '--config', 'cuke.yml', 'test.feature').stderr, /maxScenarioSteps must be a positive integer/);
 });
+
+test('tag conventions check forms, values and dependencies at each scope', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [lint]
+    lint:
+      rules:
+        tag-form: error
+        tag-dependency: warning
+      tagConventions:
+        - tag: '@skip'
+          equals: prohibited
+          parentheses: required
+          value: '^BUG-[0-9]+$'
+          requires: '^@tracked(=|$)'
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    @tracked=yes
+    Feature: Example
+      @skip=BUG-42
+      Scenario: Wrong form
+        Given a step
+      @skip(BUG-7)
+      Scenario: Inherited dependency
+        Given a step
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(({ line, rule, severity }) => ({ line, rule, severity })), [
+    { line: 3, rule: 'tag-form', severity: 'error' },
+  ]);
+});
+
+test('tag conventions report missing companions and invalid values across scopes', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    lint:
+      rules: { tag-form: warning, tag-dependency: error }
+      tagConventions:
+        - tag: '@case'
+          equals: required
+          parentheses: prohibited
+          value: '^[0-9]+$'
+          requires: '^@tracked$'
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    Feature: Example
+      Rule: A rule
+        @case(bad)
+        Scenario Outline: Example
+          Given <number> cucumbers
+          @case=12
+          Examples:
+            | number |
+            | 1      |
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  const findings = JSON.parse(result.stdout).diagnostics;
+  assert.deepEqual(findings.map(({ line, rule, severity }) => ({ line, rule, severity })), [
+    { line: 3, rule: 'tag-form', severity: 'warning' },
+    { line: 3, rule: 'tag-dependency', severity: 'error' },
+    { line: 6, rule: 'tag-dependency', severity: 'error' },
+  ]);
+  assert.strictEqual(findings[0].tag, '@case(bad)');
+  assert.match(findings[0].expected, /equals required/);
+  assert.strictEqual(findings[1].expected, '^@tracked$');
+});
+
+test('invalid tag conventions are configuration errors', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    lint:
+      tagConventions:
+        - tag: '@skip'
+          requires: '['
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json');
+  assert.strictEqual(result.status, 1);
+  assert.strictEqual(JSON.parse(result.stdout).diagnostics[0].rule, 'configuration-error');
+});
+
+test('required tag forms need values and a tag cannot satisfy its own dependency', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    lint:
+      rules: { tag-form: error, tag-dependency: error }
+      tagConventions:
+        - tag: '@skip'
+          equals: required
+          requires: '^@skip'
+        - tag: '@reason'
+          parentheses: required
+  `);
+  writeFileSync(join(dir, 'test.feature'), outdent`
+    @skip= @reason()
+    Feature: Example
+      Scenario: Example
+        Given a step
+  `);
+  const result = run(dir, 'lint', '--config', 'cuke.yml', '--json', 'test.feature');
+  assert.strictEqual(result.status, 1);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.map(({ rule, tag }) => ({ rule, tag })), [
+    { rule: 'tag-form', tag: '@skip=' },
+    { rule: 'tag-dependency', tag: '@skip=' },
+    { rule: 'tag-form', tag: '@reason()' },
+  ]);
+});

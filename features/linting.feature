@@ -583,3 +583,41 @@ Feature: Lint a feature file
     Then lint reports:
       | line | severity | rule          |
       | 2    | error    | scenario-size |
+
+  Scenario: Require a tag value in parentheses
+    Given a feature file containing:
+      """
+      @skip=BUG-42
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "tag-form" is set to "error"
+    And the tag convention:
+      """
+      tag: '@skip'
+      parentheses: required
+      """
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule     |
+      | 1    | error    | tag-form |
+
+  Scenario: Require a companion tag
+    Given a feature file containing:
+      """
+      @skip(BUG-42)
+      Feature: Eating cucumbers
+        Scenario: Eating
+          Given there are 12 cucumbers
+      """
+    And the lint rule "tag-dependency" is set to "warning"
+    And the tag convention:
+      """
+      tag: '@skip'
+      requires: '^@tracked$'
+      """
+    When I lint it with Cuke
+    Then lint reports:
+      | line | severity | rule           |
+      | 1    | warning  | tag-dependency |

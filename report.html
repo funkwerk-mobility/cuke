@@ -49,6 +49,7 @@
       'comment': 'Avoid comments', 'unterminated-quote': 'Unterminated double quotation',
       'keyword-in-prose': 'Gherkin keyword at the start of prose', 'empty-scenario': 'Scenario has no steps',
       'empty-feature': 'Feature has no scenarios', 'empty-background': 'Background has no steps',
+      'tag-form': 'Invalid tag form', 'tag-dependency': 'Missing companion tag',
       'background-only-scenario': 'Background applies to only one scenario', 'scenario-size': 'Too many steps'
     };
     // Reports produced before categories were added can still be displayed.
@@ -100,6 +101,7 @@
               const category = finding.category ?? Object.keys(legacyCategories).find(key => legacyCategories[key].includes(finding.rule));
               if (['format', 'lint', 'spell'].includes(category)) entry.append(element('span', { format: 'Format', lint: 'Lint', spell: 'Spell' }[category], 'category'));
               entry.append(element('strong', finding.severity === 'error' ? 'Error' : 'Warning', finding.severity), document.createTextNode(`: ${label}`));
+              if (['tag-form', 'tag-dependency'].includes(finding.rule) && typeof finding.tag === 'string' && typeof finding.expected === 'string') entry.append(document.createTextNode(`: ${finding.tag}; ${finding.expected}`));
               if (finding.rule === 'scenario-size' && ['scenario', 'background'].includes(finding.subject) && Number.isInteger(finding.count) && Number.isInteger(finding.limit)) entry.append(document.createTextNode(`: ${finding.subject} has ${finding.count} steps; maximum is ${finding.limit}`));
               if (typeof finding.word === 'string') entry.append(document.createTextNode(': '), element('code', finding.word));
               if (typeof finding.match === 'string') entry.append(document.createTextNode(': '), element('code', finding.match));

@@ -48,6 +48,8 @@ lint:
     quotation-style: error
     step-period: error
     spelling-option: warning
+    tag-form: off
+    tag-dependency: off
     duplicate-tag: error
     superfluous-tag: error
     homogeneous-tag: warning
@@ -87,6 +89,11 @@ lint:
   minimumExampleRows: 2
   maxScenarioSteps: 15
   maxBackgroundSteps: 15
+  # tagConventions:
+  #   - tag: '@skip'
+  #     parentheses: required # Or prohibited; equals accepts the same values
+  #     value: '^BUG-[0-9]+$'
+  #     requires: '^@tracked(=|$)'
   # restrictedTags: ['@blocked']
   # obsoleteTags: ['@old']
   # Each pattern uses a JavaScript regular expression (Unicode mode).
