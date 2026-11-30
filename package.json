@@ -1,5 +1,5 @@
 {
-  "name": "gherkin-toolkit",
+  "name": "@funkwerk-mobility/cuke",
   "version": "0.1.0",
   "description": "Tools for checking Gherkin feature files",
   "type": "module",
@@ -10,8 +10,12 @@
   "bin": {
     "cuke": "./dist/cli.js"
   },
+  "files": [
+    "dist"
+  ],
   "scripts": {
     "build": "tsc",
+    "prepublishOnly": "npm run build",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && vitest run && npm run test:features",
     "lint": "oxlint --vitest-plugin --deny-warnings src test features vitest.config.mjs",
