@@ -11,7 +11,8 @@
     "cuke": "./dist/cli.js"
   },
   "files": [
-    "dist"
+    "dist",
+    "src/report-template.html"
   ],
   "scripts": {
     "build": "tsc",

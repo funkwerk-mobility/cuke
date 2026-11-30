@@ -15,6 +15,7 @@ function page(search = '', response) {
     createElement: tag => new Element(tag),
     createTextNode: textContent => ({ textContent }),
     querySelector: selector => {
+      if (selector === '#report-data') return null;
       if (!elements.has(selector)) elements.set(selector, new Element(selector));
       return elements.get(selector);
     },
@@ -22,7 +23,7 @@ function page(search = '', response) {
   const requests = [];
   const fetch = url => { requests.push(url); return response ?? new Promise(() => {}); };
   const context = vm.createContext({ document, location: { search }, URLSearchParams, fetch });
-  const html = readFileSync(new URL('../report.html', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../src/report-template.html', import.meta.url), 'utf8');
   vm.runInContext(html.match(/<script>([\s\S]*?)<\/script>/u)[1], context);
   return { context, elements, requests };
 }
@@ -70,7 +71,7 @@ test('report recognizes check categories in older JSON without category fields',
   context.findings = ['format', 'comment', 'unknown-word', 'parse-error'].map(rule => ({ path: 'example.feature', rule, severity: 'error' }));
   vm.runInContext('render({diagnostics: findings})', context);
   const labels = descendants(elements.get('#report')).filter(node => node.className === 'category').map(node => node.textContent);
-  assert.deepStrictEqual(labels, ['Format', 'Lint', 'Spell']);
+  assert.deepStrictEqual(labels, ['Format', 'Lint', 'Spell', 'Other']);
 });
 
 test('report explains structured scenario size findings', () => {
@@ -79,4 +80,25 @@ test('report explains structured scenario size findings', () => {
   vm.runInContext('render({diagnostics: findings})', context);
   const text = descendants(elements.get('#report')).map(node => node.textContent).join(' ');
   assert.include(text, 'background has 16 steps; maximum is 15');
+});
+
+
+test('filters findings by severity and category together', () => {
+  const { context, elements } = page();
+  context.findings = [
+    { rule: 'format', category: 'format', severity: 'error' },
+    { rule: 'comment', category: 'lint', severity: 'warning' },
+    { rule: 'parse-error', severity: 'error' },
+  ];
+  vm.runInContext('render({diagnostics: findings})', context);
+  elements.get('#severity').value = 'error';
+  elements.get('#category').value = 'other';
+  elements.get('#category').change();
+  const text = descendants(elements.get('#report')).map(node => node.textContent).join(' ');
+  assert.include(text, 'Could not parse feature');
+  assert.notInclude(text, 'Formatting differs');
+  assert.notInclude(text, 'Avoid comments');
+  elements.get('#severity').value = 'warning';
+  elements.get('#severity').change();
+  assert.isTrue(descendants(elements.get('#report')).some(node => node.textContent === 'No matching diagnostics.'));
 });

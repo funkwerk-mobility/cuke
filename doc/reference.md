@@ -24,13 +24,14 @@ diagnostics:
 ```sh
 cuke check --limit 25 features/
 cuke check --json features/
+cuke check --html report.html features/
 ```
 
 The limit is a nonnegative integer; zero hides all terminal diagnostic details. `--json` writes one JSON object to standard output with `diagnostics`, `total`, and `fixes`. JSON output includes all diagnostics regardless of the display limit. Each diagnostic contains `rule` and `severity`, a `category` (`format`, `lint`, or `spell`) for check-specific findings, plus `word` for spelling findings; file-specific findings also include `path` and, where available, `line` and `column`. JSON diagnostics do not contain messages. Some errors include a stable `reason` and structured details: command errors can include `option` and `value`; configuration errors can include `configFile`, `setting`, `constraint` and `value`; filesystem errors can include `systemCode`. `invalid-configuration` identifies a validation failure but does not yet identify the individual setting. `fixes` contains human-readable descriptions of applied changes. In JSON mode verbose progress goes to standard error, keeping standard output machine-readable. JSON output is emitted even when there are no findings.
 
 ## Configuration
 
-Pass a YAML file explicitly with `--config`:
+Cuke loads `.cuke.yml` from the current working directory when present. An explicit `--config` takes precedence; otherwise, the wizard’s remembered selection is used if no local file exists. Cuke does not search parent directories. Pass any YAML file explicitly with `--config`:
 
 ```yaml
 extends: ../shared/cuke.yml
@@ -40,11 +41,11 @@ checks:
 
 `extends` is optional and resolved relative to the file that declares it. A `checks` list replaces the inherited list; an empty list disables all optional checks. Parsing still runs for every selected file. Without a configuration, spelling is enabled. The available checks are `format`, `lint`, and `spell`.
 
-Use `cuke check spell lint --config project/cuke.yml features/` to select checks for one run. Check names must precede the first path; options may appear before or after them. Use `--` before paths to disambiguate a file or directory named `format`, `lint`, or `spell`, for example `cuke check lint -- spell`. Command-line paths are relative to the working directory. Invalid configurations and missing option values cause an error. `cuke format` formats in place; `cuke lint` and `cuke spell` run their respective checks.
+Use `cuke check spell lint --config project/.cuke.yml features/` to select checks for one run. Check names must precede the first path; options may appear before or after them. Use `--` before paths to disambiguate a file or directory named `format`, `lint`, or `spell`, for example `cuke check lint -- spell`. Command-line paths are relative to the working directory. Invalid configurations and missing option values cause an error. `cuke format` formats in place; `cuke lint` and `cuke spell` run their respective checks.
 
 With `cuke check --fix`, selected formatting fixes are applied first; lint and spelling then check the formatted feature. Spelling fixes add unknown words to custom dictionaries, rather than editing the feature text. Cuke reports changes and any findings that remain after those additions; errors still produce a nonzero exit status. An error in one check does not prevent the other selected checks from running on a parsed feature. Parsing is shared, and spelling dictionaries are loaded only when spelling is selected. Installed checks and dictionaries work offline. An inaccessible dictionary path is reported once per invocation; other selected checks continue.
 
-Run `cuke configure` in a terminal to create or edit a YAML configuration interactively. The wizard takes you through checks and, if spelling is enabled, its dictionary path, English specification language and optional language overrides. Use the arrow keys and space bar to choose options. The dictionary path is relative to the working directory and defaults to `spellchecker`; the wizard stores it relative to the configuration file so it continues to resolve correctly. Existing settings and YAML comments are preserved. When lint is enabled, the wizard presents lint rules and name rules separately. For each group, select enabled rules and then select which ones are warnings; the others are errors. Comment exceptions and other spelling settings can be edited directly in YAML.
+Run `cuke configure` in a terminal to create or edit a YAML configuration interactively. The default path is a local `.cuke.yml`, then the remembered selection, then a new `.cuke.yml`. Select one or more sections with Space: default checks, table headers, formatting, text, structure, tag or name rules, or spelling. Unselected sections remain unchanged. The spelling section includes its dictionary path, English specification language and optional language overrides. Use the arrow keys and space bar to choose options. The dictionary path is relative to the working directory and defaults to `spellchecker`; the wizard stores it relative to the configuration file so it continues to resolve correctly. Existing settings and YAML comments are preserved. When lint is enabled, the wizard groups rules by text, structure, tags and names. For each group, select enabled rules and then select which ones are warnings; the others are errors. Comment exceptions, restricted patterns, quotation pairs, tag conventions, restricted or obsolete tag lists, and some spelling settings can be edited in YAML. The corresponding rules that require these lists are not offered in the wizard.
 
 The wizard shows the relationship between content, the shared table setting, and the separate step-table and Examples-table overrides. The selections are independent: a broader setting supplies a default, and a more specific selection overrides it. Table headers use the specification language unless a table-header language override is configured.
 
@@ -57,7 +58,7 @@ tables:
 
 The setting is inherited by extended configurations and can be overridden with `false`. It records a table convention independently of spelling, so future rendering can use it too; rendering is not yet implemented.
 
-The wizard remembers the chosen configuration for subsequent checks when completed. Escape cancels without saving. `cuke configure --config project/cuke.yml` opens a specific configuration, `cuke configure --show` displays the remembered path, and `cuke configure --clear` forgets it. The selection is stored in `$XDG_CONFIG_HOME/cuke/selection.json`, or `~/.config/cuke/selection.json` when `XDG_CONFIG_HOME` is unset. Explicit `--config` overrides it. A home configuration such as `~/.cuke.yml` is never selected automatically; enter its path explicitly in the wizard to use it. The configuration path prompt expands a leading `~` or `$HOME`.
+The wizard remembers the chosen configuration for subsequent checks when completed. Escape cancels without saving. `cuke configure --config project/.cuke.yml` opens a specific configuration, `cuke configure --show` displays the remembered path, and `cuke configure --clear` forgets it. The selection is stored in `$XDG_CONFIG_HOME/cuke/selection.json`, or `~/.config/cuke/selection.json` when `XDG_CONFIG_HOME` is unset. Explicit `--config` overrides it. A home configuration such as `~/.cuke.yml` is selected automatically only when the current directory is the home directory, or when it was previously selected in the wizard. The configuration path prompt expands a leading `~` or `$HOME`.
 
 ## Formatting
 
@@ -140,7 +141,7 @@ lint:
 
 The step rules recognize the feature language, including conjunctions; `*` is a conjunction. Shared Given comparisons include step text and table or docstring contents; steps containing outline placeholders are excluded. Rule scenarios are compared within their own Rule, and inherit Feature and Rule Backgrounds. The new step rules are off by default and can be enabled individually in YAML or the wizard.
 
-The `scenario-size` rule counts a Scenario or Background’s own steps; it does not add inherited Background steps or count table rows. Set `lint.maxScenarioSteps` and `lint.maxBackgroundSteps` to positive integers (both default to 15). JSON size diagnostics include `subject` (`scenario` or `background`), `count`, and `limit`.
+The `scenario-size` rule counts a Scenario or Background’s own steps; it does not add inherited Background steps or count table rows. Set `lint.maxScenarioSteps` and `lint.maxBackgroundSteps` to positive integers (both default to 15); the wizard asks for both when the rule is enabled. JSON size diagnostics include `subject` (`scenario` or `background`), `count`, and `limit`.
 
 Configure restricted patterns in YAML. Each entry has a JavaScript Unicode regular expression in `pattern`, a nonempty `regions` list (`title`, `prose`, `step`, `table`, or `docstring`), and optional `severity` (`off`, `warning`, or `error`). The rule severity is the default for entries without their own severity; setting the rule to `off` disables all patterns. With no configured patterns nothing is reported. `stepKinds` optionally restricts matches in steps and their tables and docstrings to `given`, `when`, or `then`; And, But and `*` inherit the preceding step's kind, and an initial conjunction has no kind. Kinds are recognized in the feature language. If a pattern also targets titles or prose, `stepKinds` does not restrict those regions. Examples tables have no step kind.
 
@@ -187,7 +188,7 @@ lint:
   obsoleteTags: ['@old']
 ```
 
-When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can be set in YAML. Each Examples block is checked separately for unused columns.
+When `minimum-examples` is enabled, `lint.minimumExampleRows` sets the minimum total number of body rows per outline (default 2). It must be a positive integer and can be set in YAML or in the wizard when the rule is enabled. Each Examples block is checked separately for unused columns.
 
 Set `lint.nameCapitalization` to `upper` (default) or `lower`; it checks the first Unicode letter in each name. The wizard offers this setting when the rule is enabled.
 
@@ -302,4 +303,7 @@ The dictionaries have separate licenses; see [third-party dictionary notices](..
 
 ### HTML report
 
-Serve `report.html` alongside `report.json` to browse check results grouped by directory and feature file. Generate the JSON with `cuke check --json features/ > report.json`; the command exits unsuccessfully when errors are found, so CI must still publish the report on failure. To load a different report, use a URL such as `report.html?report=other.json`. When automatic loading fails, for example because a browser blocks access to neighbouring files from a `file:` URL, select the JSON file in the page.
+Run `cuke check --html report.html features/` to write a self-contained HTML report that opens directly in a browser, including from a `file:` URL. The report groups findings by directory and feature file and offers severity and category filters. It contains all diagnostics regardless of `--limit`, and retains fixes. The command writes no report data to standard output; verbose progress goes to standard error. Errors still produce a nonzero exit status, so CI must publish the report even on failure. `--html` requires a filename and cannot be combined with `--json`. A pre-existing output file is overwritten.
+
+The report viewer template is part of the application in `src/report-template.html`.
+

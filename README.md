@@ -27,7 +27,7 @@ Try the [formatting, lint and spelling showcases](features/doc/README.md) for ex
 
 ## Configure your checks
 
-Run `cuke configure` to create and select a YAML configuration. Select spelling, lint and formatting checks and choose the settings that suit your project. The chosen configuration is remembered; use `--config path/to/cuke.yml` to select another one for a command. For a formatting-only check, run `cuke check format features/`. `cuke format` is shorthand for `cuke check format --fix`.
+Run `cuke configure` to create and select a YAML configuration. Select spelling, lint and formatting checks and choose the settings that suit your project. Cuke uses `.cuke.yml` in the current directory when present; use `--config path/to/.cuke.yml` to select another file. The wizard also remembers its selection as a fallback. For a formatting-only check, run `cuke check format features/`. `cuke format` is shorthand for `cuke check format --fix`.
 
 Without a selected Cuke configuration, formatting reads `printWidth`, `tabWidth` and `useTabs` from `.prettierrc.yml` in the working directory, if present; it preserves tag line breaks.
 

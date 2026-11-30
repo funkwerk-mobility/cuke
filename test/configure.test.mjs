@@ -12,6 +12,13 @@ function cuke(dir, ...args) {
   return spawnSync(process.execPath, [cli, ...args], { cwd: dir, encoding: 'utf8', env: environment(dir) });
 }
 function wizard(dir, steps, ...args) {
+  if (!steps.some(([prompt]) => prompt === 'What would you like to configure?')) {
+    const index = steps[0]?.[0] === 'Configuration file' ? 1 : 0;
+    const prompts = steps.map(([prompt]) => prompt);
+    const needed = [true, true, prompts.includes('Tag layout'), prompts.includes('Text rules'), prompts.includes('Structure rules'), prompts.includes('Tag rules'), prompts.includes('Name rules'), prompts.includes('Custom dictionary path')];
+    const selection = needed.map((chosen, i) => `${i ? '\u001b[B' : ''}${chosen ? ' ' : ''}`).join('') + '\r';
+    steps = [...steps.slice(0, index), ['What would you like to configure?', selection], ...steps.slice(index)];
+  }
   const result = spawnSync('python3', [driver], { input: JSON.stringify({ command: [process.execPath, cli, 'configure', ...args], cwd: dir, env: environment(dir), steps }), encoding: 'utf8' });
   assert.strictEqual(result.status, 0, result.stderr);
   const response = JSON.parse(result.stdout);
@@ -22,7 +29,7 @@ const down = '\u001b[B';
 
 test('skips spelling questions when spelling is deselected and remembers the configuration', () => {
   const dir = workspace();
-  writeFileSync(join(dir, 'cuke.yml'), outdent`
+  writeFileSync(join(dir, '.cuke.yml'), outdent`
     # Team settings
     checks: [spell]
     diagnostics:
@@ -30,14 +37,14 @@ test('skips spelling questions when spelling is deselected and remembers the con
   `);
   const result = wizard(dir, [['Configuration file', '\r'], ['Checks to run by default', `${down}${down} \r`], ['Step data tables have a header row?', '\r']]);
   assert.strictEqual(result.status, 0, result.output);
-  assert.match(result.output, /Saved and selected configuration: cuke\.yml/);
+  assert.match(result.output, /Saved and selected configuration: \.cuke\.yml/);
   assert.notMatch(result.output, /Custom dictionary path|Specification language|spelling language overrides/);
-  const yaml = readFileSync(join(dir, 'cuke.yml'), 'utf8');
+  const yaml = readFileSync(join(dir, '.cuke.yml'), 'utf8');
   assert.match(yaml, /# Team settings/);
   assert.match(yaml, /limit: 17/);
   writeFileSync(join(dir, 'sample.feature'), 'Feature: florple\n');
   assert.strictEqual(cuke(dir, 'check', 'sample.feature').status, 0);
-  assert.match(cuke(dir, 'configure', '--show').stdout, /cuke\.yml/);
+  assert.match(cuke(dir, 'configure', '--show').stdout, /\.cuke\.yml/);
 });
 
 test('offers all overrides together and checks selected table values in two languages', () => {
@@ -142,8 +149,11 @@ test('configures lint rule severities and preserves inherited settings', () => {
   const result = wizard(dir, [
     ['Checks to run by default', '\r'],
     ['Step data tables have a header row?', '\r'],
-    ['Lint rules', `${down} \r`],
-    ['Lint rules: select warnings (instead of errors)', `${down} \r`],
+    ['Text rules', `${down} \r`],
+    ['Text rules: select warnings (instead of errors)', '\r'],
+    ['Structure rules', '\r'],
+    ['Structure rules: select warnings (instead of errors)', ' \r'],
+    ['Tag rules', '\r'], ['Tag rules: select warnings (instead of errors)', '\r'],
     ['Name rules', '\r'],
   ], '--config', 'cuke.yml');
   assert.strictEqual(result.status, 0, result.output);
@@ -166,7 +176,9 @@ test('configures formatting, lint and spelling in order and can re-enable a rule
   const result = wizard(dir, [
     ['Checks to run by default', '\r'], ['Step data tables have a header row?', '\r'],
     ['Tag layout', '\r'], ['Line width', '\r'], ['Indentation width', '\r'], ['Use tabs for indentation?', '\r'],
-    ['Lint rules', ' \r'], ['Lint rules: select warnings (instead of errors)', '\r'], ['Name rules', '\r'],
+    ['Text rules', ' \r'], ['Text rules: select warnings (instead of errors)', '\r'],
+    ['Structure rules', '\r'], ['Structure rules: select warnings (instead of errors)', '\r'],
+    ['Tag rules', '\r'], ['Tag rules: select warnings (instead of errors)', '\r'], ['Name rules', '\r'],
     ['Custom dictionary path', '\r'], ['Specification language for English', '\r'],
     ['Which spelling language overrides', '\r'],
   ], '--config', 'cuke.yml');
@@ -191,7 +203,7 @@ test('groups name rules in the wizard', () => {
   const result = wizard(dir, [
     ['Checks to run by default', '\r'],
     ['Step data tables have a header row?', '\r'],
-    ['Lint rules', '\r'],
+    ['Text rules', '\r'], ['Structure rules', '\r'], ['Tag rules', '\r'],
     ['Name rules', `${down.repeat(4)} \r`],
     ['Name rules: select warnings (instead of errors)', '\r'],
   ], '--config', 'cuke.yml');
@@ -202,3 +214,65 @@ test('groups name rules in the wizard', () => {
   assert.equal(parse(readFileSync(join(dir, 'cuke.yml'), 'utf8')).lint.rules['duplicate-scenario-name'], 'error');
   assert.notMatch(result.output, /name length/i);
 });
+
+test('configures scenario size and minimum example limits in the wizard', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, '.cuke.yml'), outdent`
+    checks: [lint]
+    lint:
+      rules:
+        scenario-size: error
+        minimum-examples: warning
+      maxScenarioSteps: 12
+      maxBackgroundSteps: 8
+      minimumExampleRows: 3
+  `);
+  wizard(dir, [
+    ['Checks to run by default', '\r'], ['Step data tables have a header row?', '\r'],
+    ['Text rules', '\r'], ['Text rules: select warnings (instead of errors)', '\r'],
+    ['Structure rules', '\r'], ['Structure rules: select warnings (instead of errors)', '\r'],
+    ['Tag rules', '\r'], ['Tag rules: select warnings (instead of errors)', '\r'], ['Name rules', '\r'],
+    ['Maximum steps in a Scenario', '\u001515\r'], ['Maximum steps in a Background', '\u001510\r'],
+    ['Minimum Examples rows per Scenario Outline', '\u00154\r'],
+  ], '--config', '.cuke.yml');
+  const config = parse(readFileSync(join(dir, '.cuke.yml'), 'utf8'));
+  assert.equal(config.lint.maxScenarioSteps, 15);
+  assert.equal(config.lint.maxBackgroundSteps, 10);
+  assert.equal(config.lint.minimumExampleRows, 4);
+  assert.equal(config.lint.rules['minimum-examples'], 'warning');
+});
+
+test('edits tag rules without changing other sections', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, '.cuke.yml'), outdent`
+    # Keep this comment
+    checks: [lint]
+    lint:
+      rules:
+        comment: error
+        scenario-size: warning
+        restricted-tag: error
+        quotation-style: warning
+      restrictedTags: ['@blocked']
+      maxScenarioSteps: 8
+    format:
+      printWidth: 90
+  `);
+  const result = wizard(dir, [
+    ['What would you like to configure?', `${down.repeat(5)} \r`],
+    ['Tag rules', ' \r'], ['Tag rules: select warnings (instead of errors)', '\r'],
+  ], '--config', '.cuke.yml');
+  assert.notMatch(result.output, /Checks to run by default|Maximum steps/);
+  const text = readFileSync(join(dir, '.cuke.yml'), 'utf8');
+  const config = parse(text);
+  assert.include(text, '# Keep this comment');
+  assert.equal(config.lint.rules['duplicate-tag'], 'error');
+  assert.equal(config.lint.rules.comment, 'error');
+  assert.equal(config.lint.rules['scenario-size'], 'warning');
+  assert.equal(config.lint.rules['restricted-tag'], 'error');
+  assert.equal(config.lint.rules['quotation-style'], 'warning');
+  assert.deepEqual(config.lint.restrictedTags, ['@blocked']);
+  assert.equal(config.lint.maxScenarioSteps, 8);
+  assert.equal(config.format.printWidth, 90);
+});
+

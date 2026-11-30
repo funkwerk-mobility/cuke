@@ -1,5 +1,5 @@
 import { test, assert } from 'vitest';
-import { mkdirSync, writeFileSync, realpathSync } from 'node:fs';
+import { mkdirSync, writeFileSync, readFileSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { workspace, run, outdent } from './fixtures.mjs';
 
@@ -180,4 +180,26 @@ test('JSON describes invalid spelling tags without parsing their messages', () =
   assert.strictEqual(finding.tag, '@spellchecker-ignore=invalid');
   assert.strictEqual(finding.reason, 'invalid-exclusion');
   assert.notProperty(finding, 'message');
+});
+
+
+test('writes a self-contained HTML report with all diagnostics and safely embedded data', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, '<sample.feature'), 'This is not Gherkin\n');
+  const result = run(dir, 'lint', '--html', 'output.html', '--limit', '0', '<sample.feature');
+  assert.strictEqual(result.stdout, '');
+  const html = readFileSync(join(dir, 'output.html'), 'utf8');
+  const data = JSON.parse(html.match(/<script id="report-data" type="application\/json">(.*?)<\/script>/u)[1]);
+  assert.isAbove(data.diagnostics.length, 0);
+  assert.include(html, '\\u003csample.feature');
+  assert.strictEqual(data.diagnostics[0].path, '<sample.feature');
+  assert.strictEqual(data.total, data.diagnostics.length);
+  assert.strictEqual(result.status, data.diagnostics.some(d => d.severity === 'error') ? 1 : 0);
+});
+
+test('requires an HTML filename and rejects conflicting output formats', () => {
+  const dir = workspace();
+  assert.notStrictEqual(run(dir, '--html').status, 0);
+  assert.notStrictEqual(run(dir, '--html', 'out.html', '--json').status, 0);
+  assert.notStrictEqual(run(dir, '--json', '--html', 'out.html').status, 0);
 });

@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+
 export type ErrorDetails = { reason: string; configFile?: string; option?: string; value?: unknown; setting?: string; constraint?: string; systemCode?: string };
 
 export class DetailedError extends Error {
@@ -5,7 +7,7 @@ export class DetailedError extends Error {
 }
 
 export type Diagnostic = { category?: 'format' | 'lint' | 'spell'; path?: string; line?: number; column?: number; rule: string; severity: 'error' | 'warning'; message?: string; reason?: string; configFile?: string; option?: string; value?: unknown; setting?: string; constraint?: string; systemCode?: string; word?: string; tag?: string; expected?: string; pattern?: string; match?: string; subject?: 'scenario' | 'background'; count?: number; limit?: number; difference?: string; keyword?: string; suspiciousLine?: number; suspiciousKeyword?: string; equals?: string; parentheses?: string; valuePattern?: string };
-export type OutputFormat = 'human' | 'json';
+export type OutputFormat = 'human' | 'json' | 'html';
 
 function renderMessage(finding: Diagnostic): string {
   switch (finding.rule) {
@@ -27,7 +29,7 @@ export class Reporter {
   private total = 0;
   private errors = 0;
   private fixes: string[] = [];
-  constructor(private format: OutputFormat, private limit: number) {}
+  constructor(private format: OutputFormat, private limit: number, private htmlFile?: string) {}
   report(finding: Diagnostic): void {
     if (finding.rule === 'spelling-option') {
       const key = JSON.stringify([finding.path, finding.line, finding.column]);
@@ -36,20 +38,26 @@ export class Reporter {
     }
     this.total++;
     if (finding.severity === 'error') this.errors++;
-    if (this.format === 'json' || this.findings.length < this.limit) this.findings.push(finding);
+    if (this.format !== 'human' || this.findings.length < this.limit) this.findings.push(finding);
   }
   fixed(message: string): void { this.fixes.push(message); }
   progress(message: string): void {
-    if (this.format === 'json') console.error(message); else console.log(message);
+    if (this.format !== 'human') console.error(message); else console.log(message);
   }
   finish(): void {
     const hidden = this.total - this.findings.length;
-    if (this.format === 'json') {
+    if (this.format !== 'human') {
       const diagnostics = this.findings.map(finding => {
         const { message: _message, ...structured } = finding;
         return structured;
       });
-      console.log(JSON.stringify({ diagnostics, total: this.total, fixes: this.fixes }));
+      const data = JSON.stringify({ diagnostics, total: this.total, fixes: this.fixes });
+      if (this.format === 'json') console.log(data);
+      else {
+        const template = readFileSync(new URL('../src/report-template.html', import.meta.url), 'utf8');
+        const embedded = data.replaceAll('<', '\\u003c');
+        writeFileSync(this.htmlFile!, template.replace('<!-- embedded-report -->', () => `<script id="report-data" type="application/json">${embedded}</script>`));
+      }
     } else {
       for (const message of this.fixes) console.log(message);
       for (const finding of this.findings) {

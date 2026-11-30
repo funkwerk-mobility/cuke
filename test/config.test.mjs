@@ -1,5 +1,5 @@
 import { test, assert } from 'vitest';
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { workspace, run, outdent } from './fixtures.mjs';
 
@@ -123,4 +123,25 @@ test('spelling is enabled by default and syntax is not a selectable check', () =
   const invalid = run(dir, 'syntax', 'sample.feature');
   assert.notStrictEqual(invalid.status, 0);
   assert.match(invalid.stderr, /syntax.*(ENOENT|no such file)/i);
+});
+
+test('loads the current directory configuration before the remembered selection, with explicit config taking precedence', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'settings', 'cuke'), { recursive: true });
+  writeFileSync(join(dir, 'remembered.yml'), 'checks: [spell]\n');
+  writeFileSync(join(dir, 'settings', 'cuke', 'selection.json'), JSON.stringify(join(dir, 'remembered.yml')));
+  writeFileSync(join(dir, '.cuke.yml'), 'checks: []\n');
+  writeFileSync(join(dir, 'example.feature'), 'Feature: florple\n');
+  assert.strictEqual(run(dir, '--json', 'example.feature').status, 0);
+  assert.strictEqual(run(dir, '--json', '--config', 'remembered.yml', 'example.feature').status, 1);
+  rmSync(join(dir, '.cuke.yml'));
+  assert.strictEqual(run(dir, '--json', 'example.feature').status, 1);
+});
+
+test('does not discover configuration in a parent directory', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, '.cuke.yml'), 'checks: []\n');
+  mkdirSync(join(dir, 'nested'));
+  writeFileSync(join(dir, 'nested', 'example.feature'), 'Feature: florple\n');
+  assert.strictEqual(run(join(dir, 'nested'), '--json', 'example.feature').status, 1);
 });
