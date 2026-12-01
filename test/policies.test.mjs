@@ -261,3 +261,48 @@ test('spelling columns count Unicode characters in titles, quotes and escaped ta
     assert.include(findings.find(finding => finding.word === word), { line, column });
   }
 });
+
+test('uses a direct project dictionary in multilingual content', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'terms.dic'), 'florple\n');
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [spell]
+    dictionary: terms.dic
+    spell:
+      specification:
+        en: en-US
+      content:
+        locales: [en-GB, de-DE]
+  `);
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      Scenario: Transfer
+        Given "florple"
+  `);
+  const result = run(dir, '--config', 'cuke.yml', 'sample.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test('a directly configured US dictionary does not forbid British table content', () => {
+  const dir = workspace();
+  writeFileSync(join(dir, 'en-US.dic'), '!cancelled\n');
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    checks: [spell]
+    dictionary: en-US.dic
+    spell:
+      specification:
+        en: en-US
+      content:
+        locale: en-GB
+  `);
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      Scenario: Transfer
+        Given a cancelled transfer
+        Then the status is
+          | cancelled |
+  `);
+  const result = run(dir, '--config', 'cuke.yml', '--json', 'sample.feature');
+  const diagnostics = JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'cancelled');
+  assert.deepEqual(diagnostics.map(item => [item.line, item.rule]), [[3, 'forbidden-word']]);
+});

@@ -3,7 +3,7 @@
 checks: [format, lint, spell]
 
 # Uncomment and create this directory to use custom dictionaries.
-# Paths are relative to this configuration file.
+# Dictionary paths are relative to the working directory.
 # dictionary: spellchecker
 
 # Maximum number of diagnostics displayed; 0 hides them all.

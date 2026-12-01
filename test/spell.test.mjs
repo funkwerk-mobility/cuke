@@ -53,7 +53,7 @@ test('splits identifiers and numbers while treating contractions as whole words'
   assert.notMatch(result.stderr, /doesn’t|doesn't|customerAccount|123/);
 });
 
-test('configuration dictionary paths follow their declaring file and CLI overrides them', () => {
+test('inherited dictionary paths use the working directory and CLI overrides them', () => {
   const dir = workspace();
   mkdirSync(join(dir, 'shared'));
   mkdirSync(join(dir, 'project'));
@@ -61,7 +61,7 @@ test('configuration dictionary paths follow their declaring file and CLI overrid
   writeFileSync(join(dir, 'shared', 'en-US.dic'), 'florple\n');
   writeFileSync(join(dir, 'other', 'en-US.dic'), 'quabble\n');
   writeFileSync(join(dir, 'shared', 'common.yml'), outdent`
-    dictionary: .
+    dictionary: shared
     checks: [spell]
   `);
   writeFileSync(join(dir, 'project', 'cuke.yml'), 'extends: ../shared/common.yml\n');
@@ -131,7 +131,7 @@ test('checks Examples titles and descriptions', () => {
   assert.match(result.stderr, /sample\.feature:5:10:.*acount/);
 });
 
-test('a direct dictionary remains isolated to the feature language across scenario overrides', () => {
+test('a direct dictionary is shared across scenario language overrides', () => {
   const dir = workspace();
   writeFileSync(join(dir, 'custom.dic'), 'florple\n');
   writeFileSync(join(dir, 'sample.feature'), outdent`
@@ -145,11 +145,10 @@ test('a direct dictionary remains isolated to the feature language across scenar
         Given florple
   `);
   const result = run(dir, '--dictionary', 'custom.dic', '--json', 'sample.feature');
-  assert.strictEqual(result.status, 1, result.stderr);
-  assert.deepEqual(JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'florple').map(item => item.line), [6]);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'florple'), []);
 });
 
-test('a feature-level specification override sets the direct dictionary language', () => {
+test('a direct dictionary is shared across feature and scenario language overrides', () => {
   const dir = workspace();
   writeFileSync(join(dir, 'custom.dic'), 'florple\n');
   writeFileSync(join(dir, 'sample.feature'), outdent`
@@ -160,5 +159,5 @@ test('a feature-level specification override sets the direct dictionary language
         Given florple
   `);
   const result = run(dir, '--dictionary', 'custom.dic', '--json', 'sample.feature');
-  assert.deepEqual(JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'florple').map(item => item.line), [5]);
+  assert.deepEqual(JSON.parse(result.stdout).diagnostics.filter(item => item.word === 'florple'), []);
 });

@@ -78,14 +78,13 @@ export async function checkSpelling(feature: Feature | undefined, source: string
   const lines = source.split(/\r?\n/u);
   const featureScope = spellingTags(feature.tags, file, reporter, !fixes, true);
   stepTableHeader = featureScope.stepHeader ?? stepTableHeader;
-  const featureLocale = featureScope.specificationLocale ? configuredLocale(featureScope.specificationLocale, config) : configuredDefaultLocale;
   function specification(scopes: Scope[]): ScopedPolicy {
     const defaultLocale = scopes.reduce((value, scope) => scope.specificationLocale ? configuredLocale(scope.specificationLocale, config) : value, configuredDefaultLocale);
     let result: ScopedPolicy = { locale: defaultLocale, specificationLocale: defaultLocale };
     for (const scope of scopes) if (scope.all) result = mergePolicy(result, scope.all) as ScopedPolicy;
     return result;
   }
-  const dictionaries = new SpellingDictionaries(dictionaryDir, config, featureLocale);
+  const dictionaries = new SpellingDictionaries(dictionaryDir, config);
 
   async function text(value: string, line: number, column: number, policy: ScopedPolicy, positions?: number[]) {
     if (!value || policy.off) return;

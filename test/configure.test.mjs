@@ -98,7 +98,7 @@ test('the default dictionary is relative to the working directory even for a nes
     ['Specification language for English', '\r'], ['Which spelling language overrides', '\r'],
   ], '--config', 'config/cuke.yml');
   assert.strictEqual(configured.status, 0, configured.output);
-  assert.match(readFileSync(join(dir, 'config', 'cuke.yml'), 'utf8'), /\.\.\/spellchecker/);
+  assert.strictEqual(parse(readFileSync(join(dir, 'config', 'cuke.yml'), 'utf8')).dictionary, 'spellchecker');
   writeFileSync(join(dir, 'sample.feature'), 'Feature: florple\n');
   assert.strictEqual(cuke(dir, 'check', 'sample.feature').status, 0);
 });

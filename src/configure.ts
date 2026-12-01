@@ -188,7 +188,7 @@ export async function configure(args: string[]): Promise<void> {
     const initialDictionary = current.dictionary ? relative(process.cwd(), current.dictionary) || '.' : 'spellchecker';
     const dictionary = answer(await p.text({ message: 'Custom dictionary path (relative to the working directory)', initialValue: initialDictionary }));
     if ((!current.dictionary && dictionary) || (current.dictionary && (!dictionary || resolve(dictionary) !== current.dictionary))) {
-      if (dictionary) document.set('dictionary', relative(dirname(file), resolve(dictionary)) || '.'); else document.delete('dictionary');
+      if (dictionary) document.set('dictionary', dictionary); else document.delete('dictionary');
       changed = true;
     }
     const currentLocale = spellingLocale(current.spell?.specification?.en ?? current.spell?.dialects?.en ?? 'en-US');

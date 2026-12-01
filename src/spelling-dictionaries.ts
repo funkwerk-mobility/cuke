@@ -1,7 +1,7 @@
 import { createRequire } from 'node:module';
 import { readFileSync, statSync, existsSync, readdirSync } from 'node:fs';
 import { dialects } from '@cucumber/gherkin';
-import { dirname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { getDictionary, validateText } from 'cspell-lib';
 import { configuredLocale, locales, type Policy, type SpellConfig } from './policies.js';
 
@@ -26,6 +26,11 @@ function isLanguageDictionary(name: string): boolean {
     || /^[a-z]{2,3}[-_](?:[a-z]{2}|[0-9]{3})$/iu.test(name);
 }
 
+function localeDictionaryNames(locale: string): string[] {
+  const short = locales[locale].short;
+  return [locale, ...(short ? [short] : []), ...(locale === 'nb-NO' ? ['no'] : [])];
+}
+
 function readWords(path: string): string[] {
   return readFileSync(path, 'utf8').split(/\r?\n/u).map(line => line.trim())
     .filter(line => line && !line.startsWith('#'));
@@ -35,7 +40,7 @@ export class SpellingDictionaries {
   private cache = new Map<string, { settings: Parameters<typeof getDictionary>[0]; dictionary: Awaited<ReturnType<typeof getDictionary>> }>();
   private directoryStat: ReturnType<typeof statSync> | undefined;
   private sharedFiles: string[];
-  constructor(private dictionaryDir: string | undefined, private config: SpellConfig, private featureLocale: string) {
+  constructor(private dictionaryDir: string | undefined, private config: SpellConfig) {
     this.directoryStat = dictionaryDir ? statSync(dictionaryDir) : undefined;
     this.sharedFiles = dictionaryDir && this.directoryStat?.isDirectory()
       ? readdirSync(dictionaryDir, { withFileTypes: true })
@@ -48,7 +53,7 @@ export class SpellingDictionaries {
     return this.dictionaryDir && this.directoryStat?.isDirectory() ? join(this.dictionaryDir, name) : this.dictionaryDir;
   }
   async check(value: string, policy: Policy, defaultLocale: string): Promise<{ offset: number; word: string; forbidden: boolean }[]> {
-    const { config, dictionaryDir, featureLocale, cache, directoryStat, sharedFiles } = this;
+    const { config, dictionaryDir, cache, directoryStat, sharedFiles } = this;
     const selectedLocales = (policy.locales ?? [policy.locale ?? defaultLocale]).map(locale => configuredLocale(locale, config));
     const key = JSON.stringify(selectedLocales);
     let entry = cache.get(key);
@@ -60,15 +65,19 @@ export class SpellingDictionaries {
       const words: string[] = [];
       if (dictionaryDir && directoryStat?.isDirectory()) {
         for (const locale of selectedLocales) {
-          const short = locales[locale].short;
-          for (const name of [locale, ...(short ? [short] : []), ...(locale === 'nb-NO' ? ['no'] : [])]) {
+          for (const name of localeDictionaryNames(locale)) {
             const wordFile = join(dictionaryDir, `${name}.dic`);
             if (existsSync(wordFile)) words.push(...readWords(wordFile));
           }
         }
         for (const sharedFile of sharedFiles) words.push(...readWords(join(dictionaryDir, sharedFile)));
       } else {
-        if (dictionaryDir && selectedLocales.includes(featureLocale)) words.push(...readWords(dictionaryDir));
+        if (dictionaryDir) {
+          const name = basename(dictionaryDir, extname(dictionaryDir));
+          if (!isLanguageDictionary(name) || selectedLocales.some(locale => localeDictionaryNames(locale).some(candidate => candidate.toLowerCase() === name.toLowerCase()))) {
+            words.push(...readWords(dictionaryDir));
+          }
+        }
       }
       const settings = { dictionaryDefinitions: definitions, dictionaries: selectedLocales.filter(locale => !locales[locale].hunspell), minWordLength: 2, words: words.filter(word => !word.startsWith('!')), flagWords: words.filter(word => word.startsWith('!')).map(word => word.slice(1)) };
       entry = { settings, dictionary: await getDictionary(settings) };

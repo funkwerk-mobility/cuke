@@ -125,7 +125,7 @@ export function resolveConfiguration(path: string | undefined, only: string[] | 
       return {
         lint: { ...inherited.lint, ...(config.lint as LintConfig | undefined), quotation: { ...inherited.lint?.quotation, ...(config.lint as LintConfig | undefined)?.quotation }, rules: { ...inherited.lint?.rules, ...(config.lint as LintConfig | undefined)?.rules }, commentExceptions: (config.lint as LintConfig | undefined)?.commentExceptions ?? inherited.lint?.commentExceptions, minimumExampleRows: (config.lint as LintConfig | undefined)?.minimumExampleRows ?? inherited.lint?.minimumExampleRows },
         checks: config.checks === undefined ? inherited.checks : checks(config.checks, file),
-        dictionary: config.dictionary === undefined ? inherited.dictionary : resolve(dirname(file), config.dictionary as string),
+        dictionary: config.dictionary === undefined ? inherited.dictionary : resolve(config.dictionary as string),
         spell: mergeSpelling(inherited.spell, config.spell === undefined ? undefined : parseSpelling(config.spell, file)),
         diagnosticLimit: (config.diagnostics as { limit?: number } | undefined)?.limit ?? inherited.diagnosticLimit,
         printWidth: (config.format as { printWidth?: number } | undefined)?.printWidth ?? inherited.printWidth,
