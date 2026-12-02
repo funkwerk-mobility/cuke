@@ -177,3 +177,38 @@ test('fix uses each scenario specification language without leaking to later sce
   assert.include(readFileSync(join(dir, 'dictionary', 'de.dic'), 'utf8'), 'florple');
   assert.strictEqual(readFileSync(join(dir, 'dictionary', 'en.dic'), 'utf8'), 'wibbleton\n');
 });
+
+test('locale forbidden words do not override acceptance by another selected locale', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'dictionary'));
+  writeFileSync(join(dir, 'dictionary', 'en-US.dic'), '!cancelled\n');
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    dictionary: dictionary
+    spell:
+      quotes:
+        locales: [en-US, en-GB]
+  `);
+  writeFileSync(join(dir, 'sample.feature'), outdent`
+    Feature: Account
+      Scenario: Transfer
+        Given "cancelled"
+  `);
+  const result = run(dir, '--config', 'cuke.yml', 'sample.feature');
+  assert.strictEqual(result.status, 0, result.stderr);
+});
+
+test('shared forbidden words override acceptance in mixed locales', () => {
+  const dir = workspace();
+  mkdirSync(join(dir, 'dictionary'));
+  writeFileSync(join(dir, 'dictionary', 'terms.dic'), '!cancelled\n');
+  writeFileSync(join(dir, 'cuke.yml'), outdent`
+    dictionary: dictionary
+    spell:
+      quotes:
+        locales: [en-US, en-GB]
+  `);
+  writeFileSync(join(dir, 'sample.feature'), 'Feature: Account\n  Scenario: Transfer\n    Given "cancelled"\n');
+  const result = run(dir, '--config', 'cuke.yml', 'sample.feature');
+  assert.notStrictEqual(result.status, 0);
+  assert.match(result.stderr, /forbidden word: cancelled/);
+});

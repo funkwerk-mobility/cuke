@@ -86,8 +86,20 @@ export class SpellingDictionaries {
     const normalized = value.replace(/’/gu, "'");
     const hunspell = await Promise.all(selectedLocales.filter(locale => locales[locale].hunspell).map(locale => loadHunspell(locales[locale].package)));
     const acceptedByHunspell = (word: string) => hunspell.some(dictionary => dictionary.correct(word));
-    const invalid = [...normalized.matchAll(/[\p{L}\p{M}]+(?:'[\p{L}\p{M}]+)+/gu)].filter(match => !entry!.dictionary.has(match[0]) && !acceptedByHunspell(match[0]));
-    const issues = await validateText(normalized, entry.settings);
+    let invalid = [...normalized.matchAll(/[\p{L}\p{M}]+(?:'[\p{L}\p{M}]+)+/gu)].filter(match => !entry!.dictionary.has(match[0]) && !acceptedByHunspell(match[0]));
+    let issues = await validateText(normalized, entry.settings);
+    if (selectedLocales.length > 1 && issues.some(issue => issue.isFlagged)) {
+      const accepted = await Promise.all(issues.map(async issue => issue.isFlagged && (await Promise.all(
+        selectedLocales.map(locale => this.check(issue.text, { locale }, defaultLocale)),
+      )).some(findings => findings.length === 0)));
+      const acceptedContractions = await Promise.all(invalid.map(async match => {
+        if (!issues.some(issue => issue.isFlagged && issue.offset >= match.index && issue.offset < match.index + match[0].length)) return false;
+        return (await Promise.all(selectedLocales.map(locale => this.check(match[0], { locale }, defaultLocale))))
+          .some(findings => findings.length === 0);
+      }));
+      invalid = invalid.filter((_, index) => !acceptedContractions[index]);
+      issues = issues.filter((_, index) => !accepted[index]);
+    }
     const result = invalid.map(match => ({ offset: match.index, word: value.slice(match.index, match.index + match[0].length), forbidden: issues.some(issue => issue.isFlagged && issue.offset >= match.index && issue.offset < match.index + match[0].length) }));
     for (const issue of issues) {
       if (invalid.some(match => issue.offset >= match.index && issue.offset < match.index + match[0].length)) continue;
